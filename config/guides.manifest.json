@@ -149,12 +149,12 @@
     {
       "id": "ipl-treatment",
       "title": "IPL Treatment Guide",
-      "version": "Nov 2026",
+      "version": "Nov 2026 (21 Nov rev: top-up about every 6 months)",
       "stage": "DECIDING",
       "language": "en",
       "path": "CEC-IPL-Deciding-Guide-A4.pdf",
-      "sha256": "708232f66ad2af7b4aa4b22e57652eed54e2aa8244faf34fa0a3f5460cefadce",
-      "approval_ref": "Mark approved 2 Nov 2026 (Front Desk: \"ipl guide ok to publish and put on the cec hub emailer\"; Server Desk: \"add it\"). second-brain export b48bf79e; same file as Drive Patient guides - Deciding/PATIENT GUIDE - IPL - Treatment (Nov 2026).pdf",
+      "sha256": "b5fa6d0f314d469aeac6c99e2aea46b16355227805cbe63697828e7d97e18fd5",
+      "approval_ref": "Mark approved the swap 30 Nov 2026 at Server Desk (\"A\" to: swap the Hub's IPL guide for the 21 Nov Drive version). second-brain export e0eb4a01 (21 Nov, release 2); same file as Drive Patient guides - Deciding/PATIENT GUIDE - IPL - Treatment (Nov 2026).pdf (2,318,469 bytes)",
       "classification": "decision",
       "active": true
     },
