@@ -556,34 +556,35 @@ async function renderPrint() {
     view.innerHTML = `<div class="loading-panel">Opening Print…</div>`;
     let d;
     try { d = await getJSON("/api/print"); } catch (e) { view.innerHTML = errorPanel(e.message); return; }
-    // One action per row: Print (pale blue pill) prints now; Open (blue text + arrow) leaves the page.
-    const act = (r) => {
-        const label = `${r.action === "open" ? "Open" : "Print"} ${r.name}${r.sides || r.groupSides ? ", double-sided" : ""}`;
+    // One white tile per sheet; the whole tile is the button. Print = blue pill; Open = blue text + arrow.
+    const tile = (r, groupSides) => {
+        const open = r.action === "open";
+        const label = `${open ? "Open" : "Print"} ${r.name}${r.sides || groupSides ? ", double-sided" : ""}`;
+        const inner = `<span class="pr-tile__name">${esc(r.name)}</span>`
+            + (r.note ? `<span class="pr-tile__note">${esc(r.note)}</span>` : "")
+            + (r.sides || groupSides ? `<span class="pr-tile__sides">${esc(r.sides || groupSides)}</span>` : "")
+            + `<span class="pr-tile__act">${open ? "Open" : "Print"}</span>`;
         const ext = r.external ? ` target="_blank" rel="noopener"` : "";
-        if (r.action === "open") return `<a class="pr-btn pr-btn--open" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">Open</a>`;
-        if (r.external) return `<a class="pr-btn" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">Print</a>`;
-        return `<button class="pr-btn" data-src="${esc(r.url)}" type="button" aria-label="${esc(label)}">Print</button>`;
+        if (open) return `<a class="pr-tile pr-tile--open" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">${inner}</a>`;
+        if (r.external) return `<a class="pr-tile" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">${inner}</a>`;
+        return `<button class="pr-tile" type="button" data-src="${esc(r.url)}" aria-label="${esc(label)}">${inner}</button>`;
     };
-    const row = (r) => `
-        <li class="pr-row${r.sides ? " pr-row--double" : ""}">
-            <div class="pr-row__text"><span class="pr-row__name">${esc(r.name)}</span>${r.note ? `<span class="pr-row__note">${esc(r.note)}</span>` : ""}</div>
-            <span class="pr-row__sides">${esc(r.sides)}</span>
-            ${act(r)}
-        </li>`;
+    const group = (g) => `
+        <section class="pr-group" style="--n:${Math.min(g.rows.length, 6)}">
+            <header class="pr-group__head"><h2 class="pr-group__name">${esc(g.name)}</h2>${g.note ? `<p class="pr-group__note">${esc(g.note)}</p>` : ""}</header>
+            <ul class="pr-tiles">${g.rows.map((r) => `<li>${tile(r, g.sides)}</li>`).join("")}</ul>
+        </section>`;
     view.innerHTML = `
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <div class="pr-page">
-            <h1 class="pr-title">Print</h1>
-            <p class="pr-intro">Press Print. Where it says <span class="pr-double">Double-sided</span>, choose double-sided in the printer box.</p>
+            <header class="pr-head">
+                <h1 class="pr-title">Print</h1>
+                <p class="pr-intro">Where it says <span class="pr-double">Double-sided</span>, choose double-sided in the printer box.</p>
+            </header>
             ${d.folder_ok ? "" : `<p class="pr-notice" role="status"><strong>The Hub can't reach the print folder.</strong>Print will open each sheet on Google Drive. Print it from there.</p>`}
-            ${d.groups.map((g) => `
-            <section class="pr-group">
-                <h2 class="pr-group__name">${esc(g.name)}</h2>
-                ${g.note || g.sides ? `<p class="pr-group__note">${esc(g.note)}${g.sides ? ` <span class="pr-double">${esc(g.sides)}</span>` : ""}</p>` : ""}
-                <ul class="pr-list">${g.rows.map((r) => row({ ...r, groupSides: g.sides })).join("")}</ul>
-            </section>`).join("")}
+            <div class="pr-grid">${d.groups.map(group).join("")}</div>
         </div>`;
-    view.querySelectorAll(".pr-btn[data-src]").forEach((b) =>
+    view.querySelectorAll(".pr-tile[data-src]").forEach((b) =>
         b.addEventListener("click", () => printPdf(b.dataset.src, b)));
 }
 
@@ -597,10 +598,11 @@ function printPdf(src, button) {
     const f = document.createElement("iframe");
     f.id = "pr-frame";
     f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
-    const label = button.textContent;
-    button.textContent = "Opening…";
+    const face = button.querySelector(".pr-tile__act") || button;   // a tile keeps its name; only the pill changes
+    const label = face.textContent;
+    face.textContent = "Opening…";
     button.disabled = true;
-    const done = () => { button.textContent = label; button.disabled = false; };
+    const done = () => { face.textContent = label; button.disabled = false; };
     f.onload = () => {
         setTimeout(() => {
             try { f.contentWindow.focus(); f.contentWindow.print(); }
