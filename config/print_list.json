@@ -1,50 +1,31 @@
 {
-  "_readme": "The Hub's Print page (Mark, 3 Dec 2026). Set up like Send guide: a fixed list, in groups, one action per row. Each row prints the newest PDF in the synced Drive folder whose name starts with 'match' (newest by the month in the name; folders named Old / superseded are skipped), so a new month's sheet needs no edit here. 'drive_id' is used only when the Hub can't read that folder: Print then opens the sheet on Google Drive. 'hub_link' / 'open_only' rows open another page instead of printing. 'sides' = one | double (only Double-sided is shown, in bold: the one thing staff change in the printer box). Staff product names (Digital, not Anti-Fatigue). No patient data in this file.",
+  "_readme": "The Hub's Print page (Mark, 3 Dec 2026). Set up like Send guide: a fixed list, in groups, one action per row. Each row prints the newest PDF in the synced Drive folder whose name starts with 'match' (newest by the month in the name; folders named Old / superseded are skipped), so a new month's sheet needs no edit here. 'drive_id' is used only when the Hub can't read that folder: Print then opens the sheet on Google Drive. 'hub_link' / 'open_only' rows open another page instead of printing. 'nest': true = the group's first item is the full set (one tile, Print prints the set) and the rest open under it with Pick one. 'preview_zoom' = show the top-left 1/n of page 1 (box labels: one label). 'sides' = one | double, on a row or on a whole group (then said once, at the group): only Double-sided is shown, in orange - the one thing staff change in the printer box. Staff product names (Digital, not Anti-Fatigue). No patient data in this file.",
   "drive_folder_id": "16eWf5s8mYogt35me3asxoRMrDArjShl5",
   "groups": [
-    {
-      "name": "Labels",
-      "items": [
-        {"id": "zeiss-box-labels", "name": "ZEISS box labels", "note": "4 per page. Cut along the lines.", "sides": "one",
-         "match": "ZEISS box labels", "drive_id": "1yzqChIIiHozwNwIIfy9-pJhq3GOVdG02"}
-      ]
-    },
-    {
-      "name": "Price sheets",
-      "note": "Prices on the front, scan codes on the back.",
-      "items": [
-        {"id": "price-all", "sides": "double", "name": "All price sheets", "note": "The whole set in one go.",
-         "match": "PRICE SHEET - ZEISS PRINT ALL", "drive_id": "1LygWYPhQnDUey9JwiaZrLHbuIvEqs6-G"},
-        {"id": "price-sv", "sides": "double", "name": "Single vision", "match": "PRICE SHEET - ZEISS Single Vision", "drive_id": "1C9pG7qWJXWA-_zYrQ6aE0PSIQaj6m6cT"},
-        {"id": "price-multifocal", "sides": "double", "name": "Multifocal", "match": "PRICE SHEET - ZEISS Multifocal", "drive_id": "1nJElBIjHkk0ReEIAcUJ1AyaQ9DZwPv1F"},
-        {"id": "price-digital", "sides": "double", "name": "Digital", "match": "PRICE SHEET - ZEISS Anti-Fatigue", "drive_id": "1w2tcW7-Md9iErtEJSgzdwoQX8cBkiCgO"},
-        {"id": "price-bifocal", "sides": "double", "name": "Bifocal", "match": "PRICE SHEET - ZEISS Bifocal", "drive_id": "1gBZLTWogv0heHWvAlnAUSCnPSTeycDx9"},
-        {"id": "price-sun", "sides": "double", "name": "Sunglasses", "match": "PRICE SHEET - ZEISS Sunglasses", "drive_id": "1zWDc3GU9GOENDFroC6dMqd8KpFvOonpl"}
-      ]
-    },
-    {
-      "name": "Scan sheets",
-      "items": [
-        {"id": "scan-packages", "name": "Packages", "sides": "one", "match": "SCAN SHEET - Packages", "drive_id": "1gr6UrCEMZ6cKw4iFYhPszXPxDp4QWYbm"},
-        {"id": "scan-tints", "name": "ZEISS tints", "sides": "double", "match": "SCAN SHEET - ZEISS Tints", "drive_id": "164epS9C-75TZhNh292cHbxCU1313Zq-D"},
-        {"id": "scan-myopia", "name": "Myopia control", "sides": "one", "match": "SCAN SHEET - Myopia control", "drive_id": "1TKl-KtI-m1vJcUyBnSSmZ2IoJrU17mpg"}
-      ]
-    },
-    {
-      "name": "Staff sheets",
-      "items": [
-        {"id": "supplier-contacts", "name": "Supplier contacts", "sides": "double", "match": "SUPPLIER CONTACTS", "drive_id": "1ubvbi8wm43ApprIhHoXiEgMMjodVzwxF"},
-        {"id": "zeiss-talking-points", "name": "ZEISS talking points", "sides": "one", "match": "TALKING POINTS - ZEISS", "drive_id": "1_tKz8NkeJQ1qgRbunuIZh69PQkMEMf5l"}
-      ]
-    },
-    {
-      "name": "Print from elsewhere",
-      "items": [
-        {"id": "form-lab-job", "name": "Lab job order form", "note": "A5 paper.",
-         "open_only": true, "drive_id": "1O51YIZ3m9eXkVBXQlPSVbpPaRkAvbVu6"},
-        {"id": "scanner-codes", "name": "Scanner setting codes", "note": "Ctrl + P to print.", "hub_link": "#/scanner"},
-        {"id": "patient-guides", "name": "Patient guides", "note": "Print button on each guide.", "hub_link": "#/sendguide"}
-      ]
-    }
+    {"name": "Labels", "items": [
+      {"id": "zeiss-box-labels", "name": "ZEISS box labels", "preview_zoom": 2, "note": "4 per page", "sides": "one", "match": "ZEISS box labels", "drive_id": "1yzqChIIiHozwNwIIfy9-pJhq3GOVdG02"}
+    ]},
+    {"name": "Price sheets", "sides": "double", "nest": true, "items": [
+      {"id": "price-all", "name": "All 5 sheets", "match": "PRICE SHEET - ZEISS PRINT ALL", "drive_id": "1LygWYPhQnDUey9JwiaZrLHbuIvEqs6-G"},
+      {"id": "price-sv", "name": "Single vision", "match": "PRICE SHEET - ZEISS Single Vision", "drive_id": "1C9pG7qWJXWA-_zYrQ6aE0PSIQaj6m6cT"},
+      {"id": "price-multifocal", "name": "Multifocal", "match": "PRICE SHEET - ZEISS Multifocal", "drive_id": "1nJElBIjHkk0ReEIAcUJ1AyaQ9DZwPv1F"},
+      {"id": "price-digital", "name": "Digital", "match": "PRICE SHEET - ZEISS Anti-Fatigue", "drive_id": "1w2tcW7-Md9iErtEJSgzdwoQX8cBkiCgO"},
+      {"id": "price-bifocal", "name": "Bifocal", "match": "PRICE SHEET - ZEISS Bifocal", "drive_id": "1gBZLTWogv0heHWvAlnAUSCnPSTeycDx9"},
+      {"id": "price-sun", "name": "Sunglasses", "match": "PRICE SHEET - ZEISS Sunglasses", "drive_id": "1zWDc3GU9GOENDFroC6dMqd8KpFvOonpl"}
+    ]},
+    {"name": "Staff sheets", "items": [
+      {"id": "supplier-contacts", "name": "Supplier contacts", "sides": "double", "match": "SUPPLIER CONTACTS", "drive_id": "1ubvbi8wm43ApprIhHoXiEgMMjodVzwxF"},
+      {"id": "zeiss-talking-points", "name": "ZEISS talking points", "sides": "one", "match": "TALKING POINTS - ZEISS", "drive_id": "1_tKz8NkeJQ1qgRbunuIZh69PQkMEMf5l"}
+    ]},
+    {"name": "Scan sheets", "items": [
+      {"id": "scan-packages", "name": "Packages", "sides": "one", "match": "SCAN SHEET - Packages", "drive_id": "1gr6UrCEMZ6cKw4iFYhPszXPxDp4QWYbm"},
+      {"id": "scan-tints", "name": "ZEISS tints", "sides": "double", "match": "SCAN SHEET - ZEISS Tints", "drive_id": "164epS9C-75TZhNh292cHbxCU1313Zq-D"},
+      {"id": "scan-myopia", "name": "Myopia control", "sides": "one", "match": "SCAN SHEET - Myopia control", "drive_id": "1TKl-KtI-m1vJcUyBnSSmZ2IoJrU17mpg"}
+    ]},
+    {"name": "Open, then print", "items": [
+      {"id": "form-lab-job", "name": "Lab job order form", "note": "A5 paper", "open_only": true, "drive_id": "1O51YIZ3m9eXkVBXQlPSVbpPaRkAvbVu6"},
+      {"id": "scanner-codes", "name": "Scanner setting codes", "note": "Ctrl + P", "hub_link": "#/scanner"},
+      {"id": "patient-guides", "name": "Patient guides", "hub_link": "#/sendguide"}
+    ]}
   ]
 }

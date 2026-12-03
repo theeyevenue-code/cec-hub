@@ -2308,30 +2308,25 @@ tr.ja-flash td { animation: ja-flash 1.2s ease-out; }
     #ja-list .ja-table td { padding: 8px 6px; }
 }
 
-/* Print page (Mark, 3 Dec 2026; Apple pass): hierarchy by size and space, hairlines, green only on the button */
-.pr-page { max-width: 780px; }
-.pr-sub { font-size: 19px; margin-top: 6px; }
-.pr-folder { margin-top: 18px; padding: 14px 18px; border-radius: 12px; font-size: 17px;
-    background: #fff6df; border: 1px solid #d9b23a; color: #5d4a00; }
-.pr-group { margin-top: 44px; }
-.pr-group h2 { font-size: 22px; font-weight: 800; line-height: 1.25; color: var(--ink); }
-.pr-group-note { font-size: 17px; color: var(--muted); margin-top: 2px; }
-.pr-rows { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--ink); }
-.pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 116px; align-items: center;
-    column-gap: 20px; padding: 12px 0; border-bottom: 1px solid #dfe5e2; }
-.pr-name { font-size: 18px; font-weight: 600; color: var(--ink); line-height: 1.3; }
-.pr-note { font-size: 17px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
-.pr-sides { font-size: 17px; font-weight: 700; color: var(--ink); }
-.pr-row .pr-btn { font-size: 18px; min-height: 48px; padding: 8px 0; width: 116px; border-radius: 12px; }
-.pr-row .pr-btn:active { transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { .pr-row .pr-btn:active { transform: none; } }
-@media (max-width: 600px) {
-    .pr-row { grid-template-columns: minmax(0, 1fr) 104px; grid-template-areas: "what btn" "sides btn"; column-gap: 14px; }
-    .pr-what { grid-area: what; }
-    .pr-sides { grid-area: sides; }
-    .pr-sides:empty { display: none; }
-    .pr-row:has(.pr-sides:empty) .pr-what { grid-row: 1 / 3; }
-    .pr-row .pr-btn { grid-area: btn; width: 104px; }
+/* ================================================================================================
+   BUILD FROM HERE
+   Print page, tiles (Mark, 3 Dec 2026: "do another fablepass on layout. we never use phone layout.
+   maybe a boxed layout or tiled"). One white tile per sheet; the whole tile is the button.
+   Blue = you can press this; orange = Double-sided, nothing else.
+   Replaces the "Print page, Apple pass v2" block.
+   ================================================================================================ */
+.pr-page {
+  --pr-ink: #16202a;        /* text */
+  --pr-quiet: #5a6570;      /* notes */
+  --pr-press: #0a62d0;      /* blue = you can press this */
+  --pr-press-bg: #e1ecfa;
+  --pr-press-bg-down: #cfe0f6;
+  --pr-double: #b4500a;     /* orange = Double-sided, and nothing else */
+  --pr-cols: 4;             /* tiles across: 4 keeps each preview big enough to read */
+  --pr-gap: .875rem;
+
+  color: var(--pr-ink);
+  font: 400 1.0625rem/1.45 "Work Sans", system-ui, sans-serif;
 }
 
 /* Jobs arrived - older jobs never texted (Mark, 3 Dec 2026). One colour, one meaning: amber = waiting for a text. */
@@ -2351,3 +2346,153 @@ tr.ja-old .ja-chip:first-of-type { background: var(--amber-bg); border-color: va
 .ja-ntcount { font: inherit; font-size: 18px; font-weight: 700; color: var(--amber-ink); background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: 10px; padding: 8px 14px; margin: 4px 0 8px; cursor: pointer; }
 .ja-ntcount:active { transform: scale(0.98); transition: transform 80ms ease-out; }
 .ja-nt-why { margin-top: 8px; }
+/* Title and the one instruction share a line: saves a row of height */
+.pr-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.25rem; row-gap: .25rem; }
+.pr-title { margin: 0; font: 700 2.5rem/1.05 "Urbanist", sans-serif; letter-spacing: -0.02em; color: var(--pr-ink); }
+.pr-intro { margin: 0; font-size: 1.125rem; }
+.pr-double { color: var(--pr-double); font-weight: 600; white-space: nowrap; }
+
+.pr-notice { margin: 1rem 0 0; padding: .875rem 1.125rem; border-radius: 14px; background: #fff; font-size: 1.0625rem; }
+.pr-notice strong { font-weight: 600; margin-right: .375rem; }
+
+/* Groups sit side by side on a 6-column grid. A group is as wide as its tiles (--n, set in the markup). */
+.pr-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--pr-cols), minmax(0, 1fr));
+  grid-auto-flow: row dense;          /* small groups share a row */
+  gap: 1.75rem 1.25rem;
+  margin-top: 1.5rem;
+}
+.pr-group { grid-column: span var(--n4); display: grid; grid-template-columns: subgrid; align-content: start; min-width: 0; }
+.pr-group > * { grid-column: 1 / -1; }   /* subgrid: every tile on the page has the same width */
+.pr-group__head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .875rem; margin-bottom: .5rem; }
+.pr-group__name { margin: 0; font: 700 1.375rem/1.2 "Urbanist", sans-serif; letter-spacing: -0.01em; color: var(--pr-ink); }
+.pr-group__note { margin: 0; color: var(--pr-quiet); font-size: 1.0625rem; }
+
+.pr-tiles {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 1.25rem;
+  list-style: none; margin: 0; padding: 0;
+}
+.pr-tiles > li { display: flex; min-width: 0; }
+
+/* The tile: name biggest, note quiet, action at the bottom. No border: the white on mint is the box. */
+.pr-tile {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: flex-start;
+  min-height: 7rem;
+  padding: .875rem 1rem 1rem;
+  border: 0; border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15,43,33,.07), 0 4px 14px rgba(15,43,33,.05);
+  color: var(--pr-ink);
+  font: inherit; text-align: left; text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 100ms ease-out, box-shadow 120ms ease-out;
+}
+.pr-tile__name { display: block; font-size: 1.1875rem; font-weight: 600; line-height: 1.25; }
+.pr-tile__note { display: block; margin-top: .125rem; color: var(--pr-quiet); font-size: 1.0625rem; line-height: 1.3; }
+.pr-tile__sides { display: block; margin-top: .125rem; color: var(--pr-double); font-weight: 600; font-size: 1.0625rem; line-height: 1.3; }
+.pr-tile__act {
+  margin-top: auto;                    /* pins the action to the bottom, so a row of tiles lines up */
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 5.5rem; min-height: 2.5rem;
+  padding: 0 1.125rem;
+  border-radius: 999px;
+  background: var(--pr-press-bg);
+  color: var(--pr-press);
+  font-weight: 600; font-size: 1.0625rem; line-height: 1;
+  transition: background-color 100ms ease-out;
+}
+.pr-tile > :nth-last-child(2) { margin-bottom: .75rem; }
+
+.pr-tile:hover { box-shadow: 0 1px 2px rgba(15,43,33,.08), 0 8px 22px rgba(15,43,33,.10); }
+.pr-tile:hover .pr-tile__act { background: var(--pr-press-bg-down); }
+.pr-tile:active { transform: scale(.975); }                         /* feedback on press, not release */
+.pr-tile:active .pr-tile__act { background: #c3d8f3; }
+.pr-tile:focus-visible { outline: 3px solid var(--pr-press); outline-offset: 3px; }
+.pr-tile:disabled { cursor: progress; }
+
+/* "Open" leaves this page, so it does not look like Print: no fill, an arrow instead */
+.pr-tile--open .pr-tile__act { min-width: 0; padding: 0; background: transparent; }
+.pr-tile--open .pr-tile__act::after { content: "\203A"; margin-left: .375rem; font-size: 1.375rem; line-height: 1; transform: translateY(-1px); }
+.pr-tile--open:hover .pr-tile__act, .pr-tile--open:active .pr-tile__act { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Narrow windows only need to not break: groups stack, tiles wrap */
+@media (max-width: 1080px) {
+  .pr-grid { display: block; margin-top: 0; }
+  .pr-group { margin-top: 1.75rem; }
+  .pr-tiles { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-tile, .pr-tile__act { transition: none; }
+  .pr-tile:active { transform: none; }
+}
+@media (prefers-contrast: more) {
+  .pr-page { --pr-quiet: #333d47; }
+  .pr-tile { outline: 1px solid #7a8590; }
+}
+
+/* Preview (Mark, 3 Dec 2026: "any chance u can include a 'preview' of the sheet"): page 1, small and calm.
+   A quiet grey well holds the page; the page itself reads as paper (white, faint shadow). */
+.pr-tile__prev {
+  align-self: stretch;
+  display: block;
+  aspect-ratio: 1.6;                   /* the top of the sheet, in the tile's shape; grows with the tile */
+  margin: -.375rem -.5rem .875rem;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(22,32,42,.08);
+  overflow: hidden;
+}
+.pr-tile__prev img {
+  display: block;
+  width: 100%; height: 100%; object-fit: cover; object-position: top center;
+}
+.pr-tile:hover .pr-tile__prev img { opacity: .92; }
+
+/* Bigger previews (Mark, 3 Dec 2026: "can u make preview larger, more clearer"): the Print page
+   may use a big screen's full width; on screens up to 1600px it shows 4 tiles a row instead of 6. */
+body.print-wide main { max-width: 1760px; }
+
+/* Nested price sheets: the set tile carries two actions, so the tile itself is not a button */
+.pr-tile--set { cursor: default; }
+.pr-tile--set:active { transform: none; }
+.pr-set__acts { margin-top: auto; display: flex; align-items: center; gap: 1rem; }
+.pr-set__acts .pr-tile__act { margin-top: 0; border: 0; font-family: inherit; cursor: pointer; text-decoration: none; }
+.pr-set__acts .pr-tile__act:hover { background: var(--pr-press-bg-down); }
+.pr-set__acts .pr-tile__act:active { background: #c3d8f3; transform: scale(.96); }
+.pr-pick {
+  border: 0; background: none; padding: .5rem .25rem; cursor: pointer;
+  font: 600 1.0625rem/1 "Work Sans", system-ui, sans-serif; color: var(--pr-press);
+}
+.pr-pick::after { content: "\203A"; display: inline-block; margin-left: .375rem; font-size: 1.375rem; line-height: 0; transform: translateY(1px); transition: transform 150ms ease-out; }
+.pr-pick[aria-expanded="true"]::after { transform: translateY(1px) rotate(-90deg); }
+.pr-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pr-set__acts .pr-tile__act:focus-visible, .pr-pick:focus-visible { outline: 3px solid var(--pr-press); outline-offset: 3px; border-radius: 999px; }
+/* The single sheets open underneath, in one row, inside a white panel with its own heading,
+   so they read as the set's contents rather than a new section */
+.pr-nest {
+  grid-column: 1 / -1;
+  margin-top: -.5rem;
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 20px;
+  background: rgba(255,255,255,.55);
+  box-shadow: inset 0 0 0 1px rgba(10,98,208,.18);
+}
+.pr-nest[hidden] { display: none; }
+.pr-nest__name { margin: 0 0 .75rem; font: 700 1.125rem/1.2 "Urbanist", sans-serif; color: var(--pr-ink); }
+.pr-nest > .pr-tiles { grid-template-columns: repeat(var(--each), minmax(0, 1fr)); column-gap: 1rem; }
+/* The set tile shows a small stack of pages, so it reads as several sheets, not one */
+.pr-tile__prev--stack { background: #f2f4f6; padding: 1.25rem 1.25rem 0 .5rem; position: relative; }
+.pr-tile__prev--stack img {
+  border-radius: 4px 4px 0 0;
+  box-shadow: 0 0 0 1px rgba(22,32,42,.08),
+              6px -6px 0 -1px #fff, 6px -6px 0 0 rgba(22,32,42,.12),
+              12px -12px 0 -1px #fff, 12px -12px 0 0 rgba(22,32,42,.12);
+}
+@media (prefers-reduced-motion: reduce) { .pr-pick::after { transition: none; } }
+

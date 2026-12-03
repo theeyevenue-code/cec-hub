@@ -86,7 +86,7 @@ const routes = [
     { re: /^#\/scanner$/, fn: renderScanner },
     { re: /^#\/scanner-settings$/, fn: renderScanner },   // old link, same page
     { re: /^#\/scanner-help$/, fn: renderScannerHelp },
-    { re: /^#\/print$/, fn: renderPrint },
+    { re: /^#\/print(\/open)?$/, fn: (m) => renderPrint(!!m[1]) },   // /open = single price sheets shown
 ];
 
 /* Stale-tab guard (4 Nov 2026: staff had to refresh the Hub before Jobs arrived would text). A tab
@@ -117,6 +117,8 @@ function route() {
     document.body.classList.toggle("panel-mode", hash === "#/panel");
     // lens-mono = the Lens Finder's white, monochrome page (see .lens-page CSS)
     document.body.classList.toggle("lens-mono", hash === "#/lenses" || hash === "#/lensoptions");
+    // print-wide = the Print page uses the whole width of a big screen, so its previews can be large
+    document.body.classList.toggle("print-wide", hash === "#/print" || hash === "#/print/open");
     for (const r of routes) {
         const m = hash.match(r.re);
         if (m) { r.fn(m); window.scrollTo(0, 0); return; }
@@ -552,42 +554,79 @@ function renderScannerHelp() {
    One table of the sheets staff print most. Print sends the sheet from the synced Drive
    folder straight to the printer box; Open on Drive is there for when it can't. */
 
-async function renderPrint() {
+async function renderPrint(openNest = false) {
     view.innerHTML = `<div class="loading-panel">Opening Print…</div>`;
     let d;
     try { d = await getJSON("/api/print"); } catch (e) { view.innerHTML = errorPanel(e.message); return; }
-    // One action per row. Print = filled green; Open (another page) = outline, grouped last.
-    const act = (r) => {
-        if (r.action === "open") {
-            return r.external
-                ? `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Open</a>`
-                : `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}">Open</a>`;
-        }
-        return r.external
-            ? `<a class="btn pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Print</a>`
-            : `<button class="btn pr-btn" data-src="${esc(r.url)}" type="button">Print</button>`;
+    // One white tile per sheet; the whole tile is the button. Print = blue pill; Open = blue text + arrow.
+    const tile = (r, groupSides) => {
+        const open = r.action === "open";
+        const label = `${open ? "Open" : "Print"} ${r.name}${r.sides || groupSides ? ", double-sided" : ""}`;
+        // Preview: page 1 of the sheet (made on this PC). "Open" tiles have no sheet here, so no preview.
+        const prev = r.thumb
+            ? `<span class="pr-tile__prev"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : "";
+        const inner = prev + `<span class="pr-tile__name">${esc(r.name)}</span>`
+            + (r.note ? `<span class="pr-tile__note">${esc(r.note)}</span>` : "")
+            + (r.sides || groupSides ? `<span class="pr-tile__sides">${esc(r.sides || groupSides)}</span>` : "")
+            + `<span class="pr-tile__act">${open ? "Open" : "Print"}</span>`;
+        const ext = r.external ? ` target="_blank" rel="noopener"` : "";
+        if (open) return `<a class="pr-tile pr-tile--open" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">${inner}</a>`;
+        if (r.external) return `<a class="pr-tile" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">${inner}</a>`;
+        return `<button class="pr-tile" type="button" data-src="${esc(r.url)}" aria-label="${esc(label)}">${inner}</button>`;
     };
-    const row = (r) => `
-        <li class="pr-row">
-            <div class="pr-what"><div class="pr-name">${esc(r.name)}</div>${r.note ? `<div class="pr-note">${esc(r.note)}</div>` : ""}</div>
-            <div class="pr-sides">${esc(r.sides)}</div>
-            ${act(r)}
-        </li>`;
+    const span = (n) => `--n4:${Math.min(n, 4)}`;
+    // A plain group: a heading over its tiles.
+    const plain = (g) => `
+        <section class="pr-group" style="${span(g.rows.length)}">
+            <header class="pr-group__head"><h2 class="pr-group__name">${esc(g.name)}</h2>${g.note ? `<p class="pr-group__note">${esc(g.note)}</p>` : ""}</header>
+            <ul class="pr-tiles">${g.rows.map((r) => `<li>${tile(r, g.sides)}</li>`).join("")}</ul>
+        </section>`;
+    // A nested group (Mark, 3 Dec 2026: "price list- combine into clickable nested stuff"): one tile for
+    // the full set (Print prints the set), and Pick one opens the single sheets in a row underneath.
+    const nested = (g, gi) => {
+        const [set, ...each] = g.rows;
+        const prev = set.thumb ? `<span class="pr-tile__prev pr-tile__prev--stack"><img src="${esc(set.thumb)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : "";
+        const print = set.external
+            ? `<a class="pr-tile__act" href="${esc(set.url)}" target="_blank" rel="noopener">Print</a>`
+            : `<button class="pr-tile__act" type="button" data-src="${esc(set.url)}" aria-label="Print ${esc(set.name)}, double-sided">Print</button>`;
+        return `
+        <section class="pr-group" style="${span(1)}">
+            <header class="pr-group__head"><h2 class="pr-group__name">${esc(g.name)}</h2></header>
+            <ul class="pr-tiles"><li><div class="pr-tile pr-tile--set">
+                ${prev}<span class="pr-tile__name">${esc(set.name)}</span>
+                ${g.sides ? `<span class="pr-tile__sides">${esc(g.sides)}</span>` : ""}
+                <span class="pr-set__acts">${print}<button class="pr-pick" type="button" aria-expanded="false" aria-controls="pr-nest-${gi}">Pick one</button></span>
+            </div></li></ul>
+        </section>
+        <div class="pr-nest" id="pr-nest-${gi}" hidden style="--each:${each.length}">
+            <h3 class="pr-nest__name">${esc(g.name)}, one at a time</h3>
+            <ul class="pr-tiles">${each.map((r) => `<li>${tile(r, g.sides)}</li>`).join("")}</ul>
+        </div>`;
+    };
+    const group = (g, gi) => (g.nest && g.rows.length > 1 ? nested(g, gi) : plain(g));
     view.innerHTML = `
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <div class="pr-page">
-            <h1 class="page-title">Print</h1>
-            <p class="pr-sub">Press Print. Choose double-sided in the printer box where it says so.</p>
-            ${d.folder_ok ? "" : `<p class="pr-folder">The Hub can't reach the print folder. Print will open each sheet on Google Drive: print it from there.</p>`}
-            ${d.groups.map((g) => `
-            <section class="pr-group">
-                <h2>${esc(g.name)}</h2>
-                ${g.note ? `<p class="pr-group-note">${esc(g.note)}</p>` : ""}
-                <ul class="pr-rows">${g.rows.map(row).join("")}</ul>
-            </section>`).join("")}
+            <header class="pr-head">
+                <h1 class="pr-title">Print</h1>
+                <p class="pr-intro">Where it says <span class="pr-double">Double-sided</span>, choose double-sided in the printer box.</p>
+            </header>
+            ${d.folder_ok ? "" : `<p class="pr-notice" role="status"><strong>The Hub can't reach the print folder.</strong>Print will open each sheet on Google Drive. Print it from there.</p>`}
+            <div class="pr-grid">${d.groups.map((g, gi) => group(g, gi)).join("")}</div>
         </div>`;
-    view.querySelectorAll(".pr-btn[data-src]").forEach((b) =>
+    view.querySelectorAll("[data-src]").forEach((b) =>
         b.addEventListener("click", () => printPdf(b.dataset.src, b)));
+    const pick = (b) => {
+        const panel = document.getElementById(b.getAttribute("aria-controls"));
+        const open = panel.hidden;
+        panel.hidden = !open;
+        b.setAttribute("aria-expanded", String(open));
+        b.textContent = open ? "Hide" : "Pick one";
+    };
+    view.querySelectorAll(".pr-pick").forEach((b) => {
+        b.addEventListener("click", () => pick(b));
+        if (openNest) pick(b);
+    });
 }
 
 // Print a PDF without leaving the Hub: load it in a hidden frame and open the printer box.
@@ -600,10 +639,11 @@ function printPdf(src, button) {
     const f = document.createElement("iframe");
     f.id = "pr-frame";
     f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
-    const label = button.textContent;
-    button.textContent = "Opening…";
+    const face = button.querySelector(".pr-tile__act") || button;   // a tile keeps its name; only the pill changes
+    const label = face.textContent;
+    face.textContent = "Opening…";
     button.disabled = true;
-    const done = () => { button.textContent = label; button.disabled = false; };
+    const done = () => { face.textContent = label; button.disabled = false; };
     f.onload = () => {
         setTimeout(() => {
             try { f.contentWindow.focus(); f.contentWindow.print(); }
