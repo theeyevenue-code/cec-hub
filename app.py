@@ -1193,9 +1193,10 @@ def jobscan_textnow():
 @staff_only
 def jobscan_remove():
     data = request.get_json(silent=True) or {}
-    out = jobscan.remove(_integrations(), data.get("key"), _staff_name())
+    out = jobscan.remove(_integrations(), data.get("key"), _staff_name(), data.get("why") or "called")
     if out.get("ok"):
-        logger.info("Jobs arrived: Not texted yet row %s removed by %s", out.get("key", ""), _staff_name())
+        logger.info("Jobs arrived: Not texted yet row %s - no text needed (%s), by %s", out.get("key", ""),
+                    str(data.get("why") or "called")[:12], _staff_name())
     return _no_store(jsonify(out)), (200 if out.get("ok") else 400)
 
 

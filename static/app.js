@@ -4900,7 +4900,7 @@ async function renderStocktake(sid) {
    "Marked received - not texted: <reason>". Below the scan list, "Not texted yet" lists every order
    received in the last 30 days that is not collected and has no delivered ready text, newest first,
    with the reason. "Text now" previews the exact text, then sends it through the agent's resend (same
-   gates, dedupe and checks as Confirm); "Called them - remove" takes the row off (logged with who/when). */
+   gates, dedupe and checks as Confirm); "No text needed" + a reason takes the row off (logged with who/why/when, 3 Dec 2026). */
 /* OLDER JOBS (Mark, 3 Dec 2026: "rescan old one and able to sms now ... or even better reminder system where a
    related job comes up (same address, family group, etc) then prompt comes up to send sms now"). A rescanned job
    that is already received but was never texted comes back state "old" ("Received 12 Sep - never texted"); every
@@ -4911,7 +4911,7 @@ async function renderStocktake(sid) {
    agent says old_texts (switched on, or test mode). */
 const ja = { lines: new Map(), own: new Set(), framed: new Set(), gates: null, words: "", busy: false, seq: 0,
              texts: new Map(), pvSeq: 0, pvTimer: null, pvFor: "", hold: new Map(), holdReasons: [],
-             nt: null, ntBusy: "", ntOpen: new Map(), oldOn: false };
+             nt: null, ntBusy: "", ntOpen: new Map(), oldOn: false, removeReasons: [], ntWhy: "" };
 const JA_STATE = {
     ok: ["✓ Marks received on Confirm", "ja-ok"], received: ["Already received - skipped", "ja-grey"],
     looking: ["Checking…", "ja-wait"], cancelled: ["Cancelled - skipped", "ja-red"],
@@ -4930,6 +4930,7 @@ function renderJobsArrived() {
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <h1 class="page-title">Jobs arrived</h1>
         <div id="ja-mode"></div>
+        <div id="ja-ntcount"></div>
         <p class="ja-how">Scan each job card - glasses or contacts. Then press Confirm once.</p>
         <form id="ja-scan" class="ja-scan" autocomplete="off">
             <input id="ja-in" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
@@ -4970,6 +4971,7 @@ async function jaLoadMode() {
     ja.gates = d.gates; ja.words = d.mode_words || "";
     ja.holdReasons = Array.isArray(d.hold_reasons) ? d.hold_reasons : [];
     ja.oldOn = !!d.old_texts;
+    ja.removeReasons = Array.isArray(d.remove_reasons) ? d.remove_reasons : [];
     jaDraw();
     box.innerHTML = d.gates.dry_run
         ? `<div class="ja-banner ja-banner-test"><strong>TEST MODE</strong> - nothing will be changed or texted${d.fixture ? " (fake ZZTEST jobs)" : ""}</div>`
@@ -5418,24 +5420,29 @@ function jaDrawNotTexted(msg) {
             <td class="ja-job">${esc(x.job)}<div>${jaTypeCell(x.type)}</div></td>
             <td class="ja-name">${esc(x.name)}</td>
             <td>${esc(x.what)}</td>
-            <td><span class="ja-nt-reason">${esc(x.reason)}</span>${panel}</td>
+            <td><span class="ja-nt-reason">${esc(x.reason)}</span>${panel}${ja.ntWhy === x.key ? jaNtWhyBox(x.key) : ""}</td>
             <td class="ja-nt-btns">${x.can_text && !open ? `<button type="button" class="btn btn-quiet" data-nt-text="${esc(x.key)}">Text now</button>` : ""}
-                <button type="button" class="btn btn-quiet" data-nt-remove="${esc(x.key)}">Called them - remove</button></td>
+                ${ja.ntWhy === x.key ? "" : `<button type="button" class="btn btn-quiet" data-nt-remove="${esc(x.key)}">No text needed</button>`}</td>
         </tr>`;
     };
-    box.innerHTML = `<h2 class="ja-nt-title">Not texted yet <span class="ja-nt-n">${Math.max(0, (d.total || 0) - ((d.rows || []).length - rows.length))}</span></h2>
-        <p class="ja-how">Received in the last ${esc(d.days || 30)} days, not collected, no text delivered. Check after the arrivals.${test ? " TEST MODE - nothing is sent or saved." : ""}</p>
+    const n = Math.max(0, (d.total || 0) - ((d.rows || []).length - rows.length));
+    const span = (d.days || 30) >= 365 ? "the last year" : `the last ${d.days || 30} days`;
+    jaNtCount(n);
+    box.innerHTML = `<h2 class="ja-nt-title">Not texted yet <span class="ja-nt-n">${n}</span></h2>
+        <p class="ja-how">Arrived in ${esc(span)}, not collected, no text delivered. A job leaves once it's texted, or when you pick why no text is needed.${test ? " TEST MODE - nothing is sent or saved." : ""}</p>
         ${msg ? `<div class="ja-nt-msg">${esc(msg)}</div>` : ""}
         ${rows.length ? `<div class="ja-nt-key"><span class="ja-nt-red">Text didn't reach them</span><span class="ja-nt-amber">Call or check</span><span class="ja-nt-grey">Staff chose / done in Optomate</span></div>
         <table class="ja-table ja-nt">
             <thead><tr><th>Received</th><th>Job</th><th>Patient</th><th>What</th><th>Reason</th><th></th></tr></thead>
             <tbody>${rows.map(row).join("")}</tbody></table>
         ${d.more ? `<div class="ja-why">${d.more} more not shown - the oldest. Clear the ones above first.</div>` : ""}`
-        : `<div class="ja-empty">Everyone received in the last ${esc(d.days || 30)} days has had their text.</div>`}`;
+        : `<div class="ja-empty">Everyone who arrived in ${esc(span)} has had their text.</div>`}`;
     box.querySelectorAll("[data-nt-text]").forEach((b) => b.addEventListener("click", () => jaNtPreview(b.dataset.ntText)));
     box.querySelectorAll("[data-nt-cancel]").forEach((b) => b.addEventListener("click", () => { ja.ntOpen.delete(b.dataset.ntCancel); jaDrawNotTexted(); }));
     box.querySelectorAll("[data-nt-send]").forEach((b) => b.addEventListener("click", () => jaNtSend(b.dataset.ntSend)));
-    box.querySelectorAll("[data-nt-remove]").forEach((b) => b.addEventListener("click", () => jaNtRemove(b.dataset.ntRemove)));
+    box.querySelectorAll("[data-nt-remove]").forEach((b) => b.addEventListener("click", () => { ja.ntWhy = b.dataset.ntRemove; jaDrawNotTexted(); }));
+    box.querySelectorAll("[data-nt-why]").forEach((b) => b.addEventListener("click", () => jaNtRemove(b.dataset.ntWhy, b.dataset.why)));
+    box.querySelectorAll("[data-nt-whycancel]").forEach((b) => b.addEventListener("click", () => { ja.ntWhy = ""; jaDrawNotTexted(); }));
     box.querySelectorAll("[data-nt-own]").forEach((b) => b.addEventListener("click", () => {
         const p = ja.ntOpen.get(b.dataset.ntOwn);
         if (!p) return;
@@ -5498,17 +5505,36 @@ async function jaNtSend(key) {
     jaLoadNotTexted(said);
 }
 
-async function jaNtRemove(key) {
+/* "No text needed" (Mark, 3 Dec 2026: a running reminder - a job leaves once texted, or once staff say why it needs
+   no text). One question, the answers are the buttons; the reason, name and time are logged by the agent. */
+function jaNtWhyBox(key) {
+    const rs = ja.removeReasons.length ? ja.removeReasons : [{ code: "called", label: "Called them" }];
+    return `<div class="ja-nt-why"><div class="ja-q">Why no text?</div><div class="ja-ans-row">${rs.map((r) =>
+        `<button type="button" class="ja-ans" data-nt-why="${esc(key)}" data-why="${esc(r.code)}">${esc(r.label)}</button>`).join("")}
+        <button type="button" class="ja-link" data-nt-whycancel="1">Cancel</button></div></div>`;
+}
+
+/* the box's count at the top of the page: nobody scrolls to a list nobody mentions */
+function jaNtCount(n) {
+    const el = document.getElementById("ja-ntcount");
+    if (!el) return;
+    el.innerHTML = n ? `<button type="button" class="ja-ntcount">${n} job${n === 1 ? "" : "s"} arrived but not texted - see the list below</button>` : "";
+    const b = el.querySelector("button");
+    if (b) b.addEventListener("click", () => document.getElementById("ja-nt").scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+
+async function jaNtRemove(key, why) {
     const x = jaNtRow(key);
-    if (!window.confirm(`Take job ${x ? x.job : key}${x && x.name ? " (" + x.name + ")" : ""} off Not texted yet?\n\nOnly once you've called them or dealt with it. Your name and the time are kept.`)) return;
+    ja.ntWhy = "";
     let r;
-    try { r = await ciCall("/api/jobscan/remove", { key }); } catch (e) { r = { status: 0, data: {} }; }
+    try { r = await ciCall("/api/jobscan/remove", { key, why }); } catch (e) { r = { status: 0, data: {} }; }
     const d = r.data || {};
     if (d.ok && ja.nt) {
         ja.nt.rows = (ja.nt.rows || []).filter((y) => y.key !== key);       // gone straight away (test mode too)
         ja.nt.total = Math.max(0, (ja.nt.total || 1) - 1);
     }
-    jaDrawNotTexted(d.ok ? `Job ${x ? x.job : key} taken off the list${d.saved === false ? " (TEST MODE - not saved)" : ""}.` : (d.error || "Couldn't remove it - try again."));
+    jaDrawNotTexted(d.ok ? `Job ${x ? x.job : key} taken off the list${d.saved === false ? " (TEST MODE - not saved)" : ""}.${why === "collected" ? " Mark it collected in Optomate too." : ""}`
+                         : (d.error || "Couldn't remove it - try again."));
 }
 
 /* --- Go ---------------------------------------------------------------------------- */

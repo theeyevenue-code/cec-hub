@@ -257,9 +257,16 @@ def test_text_now_and_remove_take_one_typed_job_only(agent, calls, key):
 def test_remove_passes_a_clean_staff_name(agent, calls):
     calls.reply = {"ok": True, "key": "G1", "saved": True}
     jobscan.remove(agent, "G1", "Karen <script>")
-    assert calls[0][0][3:] == ["remove", "--json", "--ids", "G1", "--who", "Karen script"]
+    assert calls[0][0][3:] == ["remove", "--json", "--ids", "G1", "--who", "Karen script", "--why", "called"]
     jobscan.remove(agent, "G1", "")
-    assert calls[1][0][-1] == "someone (no name picked)"
+    assert calls[1][0][-3] == "someone (no name picked)"
+
+
+def test_no_text_needed_passes_the_reason_code_only(agent, calls):
+    calls.reply = {"ok": True, "key": "G1", "saved": True}
+    jobscan.remove(agent, "G1", "Karen", "collected")
+    assert calls[0][0][-2:] == ["--why", "collected"]
+    assert jobscan.remove(agent, "G1", "Karen", "x; rm")["ok"] is False and len(calls) == 1
 
 
 @pytest.mark.parametrize("method,url", [("get", "/api/jobscan/nottexted"),
@@ -285,7 +292,9 @@ def test_remove_route_uses_the_staff_cookie(client):
     client.fake.reply = {"ok": True, "key": "G1", "saved": True}
     client.set_cookie("hub_staff", "Karen")
     r = client.post("/api/jobscan/remove", json={"key": "G1"})
-    assert r.status_code == 200 and client.fake[-1][0][-2:] == ["--who", "Karen"]
+    assert r.status_code == 200 and client.fake[-1][0][-4:] == ["--who", "Karen", "--why", "called"]
+    r = client.post("/api/jobscan/remove", json={"key": "G1", "why": "collected"})
+    assert client.fake[-1][0][-2:] == ["--why", "collected"]
 
 
 def test_page_wires_dont_text_and_not_texted():

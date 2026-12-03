@@ -249,10 +249,15 @@ def text_now(cfg: dict, raw_key, send: bool = False, own_raw=None) -> dict:
     return run(cfg, "resend", [key], extra=extra)
 
 
-def remove(cfg: dict, raw_key, who: str) -> dict:
-    """'Called them - remove': the row leaves the list; the agent logs key, staff name, time."""
+def remove(cfg: dict, raw_key, who: str, why: str = "called") -> dict:
+    """'No text needed' (was 'Called them - remove'): the row leaves the list; the agent logs key, staff
+    name, reason code and time (Mark, 3 Dec 2026: a running reminder - leaves once texted or once staff say
+    why it needs no text). The agent checks the code against its fixed list."""
     key = _one_typed(raw_key)
     if not key:
         return {"ok": False, "error": "Remove takes one job from the list."}
+    why = str(why or "called").strip().lower()
+    if not HOLD_RE.match(why):
+        return {"ok": False, "error": "Pick why no text is needed."}
     name = WHO_RE.sub("", str(who or ""))[:60].strip() or "someone (no name picked)"
-    return run(cfg, "remove", [key], extra=["--who", name])
+    return run(cfg, "remove", [key], extra=["--who", name, "--why", why])
