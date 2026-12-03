@@ -93,7 +93,8 @@ def _row(it: dict, root: Path, folder_ok: bool) -> dict | None:
     action "print": url is the sheet from the synced folder (local) or, when the Hub can't read
     it, the sheet on Google Drive (external). action "open": another page (Hub or Drive)."""
     row = {"id": it["id"], "name": it.get("name", ""), "note": it.get("note", ""),
-           "sides": SIDES.get(it.get("sides", ""), ""), "action": "print", "url": "", "external": False}
+           "sides": SIDES.get(it.get("sides", ""), ""), "action": "print", "url": "", "external": False,
+           "thumb": ""}
     drive = DRIVE_FILE.format(it["drive_id"]) if it.get("drive_id") else ""
     if it.get("hub_link"):
         row.update(action="open", url=it["hub_link"])
@@ -103,6 +104,7 @@ def _row(it: dict, root: Path, folder_ok: bool) -> dict | None:
         f = find_file(root, it.get("match", "")) if folder_ok else None
         if f is not None:
             row["url"] = f"/print/file/{it['id']}"
+            row["thumb"] = f"/print/thumb/{it['id']}"
         else:
             row.update(url=drive, external=True)
     return row if row["url"] else None
@@ -133,3 +135,56 @@ def file_for(cfg: dict, item_id: str, data: dict | None = None) -> Path | None:
         if it["id"] == item_id and not it.get("hub_link") and not it.get("open_only"):
             return find_file(sheets_dir(cfg), it.get("match", ""))
     return None
+
+
+# --- Previews (Mark, 3 Dec 2026: "any chance u can include a 'preview' of the sheet") ----------
+# A small picture of page 1, made on this PC from the same synced PDF with PyMuPDF and cached.
+# The cache file name carries the PDF's size and change time, so a new sheet gets a new picture.
+# Only ids on the list, only PDFs from the print folder: never a patient document.
+
+THUMB_DIR = Path("C:/CEC/runtime/hub-print-thumbs")
+THUMB_WIDTH = 480          # px: drawn at about 170 px wide, sharp on a 2x screen
+THUMB_RATIO = 1.6          # width / height of the picture: the top of the sheet, in the tile's shape
+
+
+def thumbs_dir(cfg: dict) -> Path:
+    d = ((cfg or {}).get("print_sheets") or {}).get("thumb_dir")
+    return Path(d) if d else THUMB_DIR
+
+
+def thumb_for(cfg: dict, item_id: str, data: dict | None = None) -> Path | None:
+    """PNG of page 1 of a listed sheet, made once per version of the PDF. None if there is none."""
+    pdf = file_for(cfg, item_id, data)
+    if pdf is None:
+        return None
+    try:
+        st = pdf.stat()
+    except OSError:
+        return None
+    out_dir = thumbs_dir(cfg)
+    out = out_dir / f"{item_id}-{st.st_size}-{int(st.st_mtime)}-top.png"
+    if out.is_file():
+        return out
+    try:
+        import fitz  # PyMuPDF
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with fitz.open(pdf) as doc:
+            page = doc[0]
+            r = page.rect
+            # The top of the sheet only (its title and first lines), in the tile's shape: whole pages at
+            # this size all look alike (Mark's-eyes review, 3 Dec 2026).
+            top = fitz.Rect(r.x0, r.y0, r.x1, r.y0 + min(r.height, r.width / THUMB_RATIO))
+            zoom = THUMB_WIDTH / r.width
+            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=top, alpha=False)
+            tmp = out.with_suffix(".tmp")
+            pix.save(str(tmp), output="png")
+            tmp.replace(out)
+        for old in out_dir.glob(f"{item_id}-*.png"):      # drop pictures of older versions
+            if old != out:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+        return out
+    except Exception:
+        return None

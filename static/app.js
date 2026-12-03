@@ -560,7 +560,10 @@ async function renderPrint() {
     const tile = (r, groupSides) => {
         const open = r.action === "open";
         const label = `${open ? "Open" : "Print"} ${r.name}${r.sides || groupSides ? ", double-sided" : ""}`;
-        const inner = `<span class="pr-tile__name">${esc(r.name)}</span>`
+        // Preview: page 1 of the sheet (made on this PC). "Open" tiles have no sheet here, so no preview.
+        const prev = r.thumb
+            ? `<span class="pr-tile__prev"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : "";
+        const inner = prev + `<span class="pr-tile__name">${esc(r.name)}</span>`
             + (r.note ? `<span class="pr-tile__note">${esc(r.note)}</span>` : "")
             + (r.sides || groupSides ? `<span class="pr-tile__sides">${esc(r.sides || groupSides)}</span>` : "")
             + `<span class="pr-tile__act">${open ? "Open" : "Print"}</span>`;

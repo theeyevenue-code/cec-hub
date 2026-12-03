@@ -694,6 +694,17 @@ def print_file(item_id):
     return _no_store(resp)
 
 
+@app.route("/print/thumb/<item_id>")
+def print_thumb(item_id):
+    """Page-1 picture of a listed sheet, made and cached on this PC (hub/printlist.py)."""
+    t = printlist.thumb_for(_integrations(), item_id)
+    if t is None:
+        return _no_store(make_response("No preview", 404))
+    resp = send_from_directory(t.parent, t.name, mimetype="image/png")
+    resp.headers["Cache-Control"] = "max-age=300"
+    return resp
+
+
 # --- Lens options (hub/lensoptions.py) ----------------------------------------
 # Click a patient -> the lenses for their saved spectacle Rx (Mark, 3 Nov 2026).
 # Same staff guard as Send guide; names in POST bodies only; no-store; nothing

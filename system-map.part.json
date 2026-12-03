@@ -6,11 +6,13 @@
     {"id": "file.hub.sendguide_history", "label": "Hub send-guide record: which guide went to which patient email, and the outcome",
      "path": "C:/CEC/runtime/hub-send-guide/send-history.sqlite3", "sensitivity": "patient-admin", "single_writer": true, "ledger": true},
     {"id": "file.drive.print_sheets", "label": "Practice Drive folder '3 Price sheets, order forms, supplier contacts' (synced to G: on the server): the Print page prints its sheets, read only",
-     "path": "G:/My Drive/3 Price sheets, order forms, supplier contacts", "sensitivity": "business", "single_writer": false, "external_writers": ["Mark and staff, via Google Drive"]}
+     "path": "G:/My Drive/3 Price sheets, order forms, supplier contacts", "sensitivity": "business", "single_writer": false, "external_writers": ["Mark and staff, via Google Drive"]},
+    {"id": "file.hub.print_thumbs", "label": "Print page previews: page-1 pictures of the print sheets, made on this PC with PyMuPDF and cached (one per sheet version)",
+     "path": "C:/CEC/runtime/hub-print-thumbs", "sensitivity": "business", "single_writer": true}
   ],
   "adds": {
-    "reads": ["optomate.database", "file.hub.sendguide_history", "file.drive.print_sheets"],
-    "writes": ["mail.info.send", "file.hub.sendguide_history"],
+    "reads": ["optomate.database", "file.hub.sendguide_history", "file.drive.print_sheets", "file.hub.print_thumbs"],
+    "writes": ["mail.info.send", "file.hub.sendguide_history", "file.hub.print_thumbs"],
     "egress": [
       {"to": "ext.anthropic_api", "what": "Lens Finder assistant: staff's lens question + lens attributes (names, dates and ID-like numbers blocked before sending; no Rx, no money)", "sensitivity": "business"}
     ],

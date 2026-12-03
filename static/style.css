@@ -2343,7 +2343,7 @@ tr.ja-flash td { animation: ja-flash 1.2s ease-out; }
   display: grid;
   grid-template-columns: repeat(var(--pr-cols), minmax(0, 1fr));
   grid-auto-flow: row dense;          /* small groups share a row */
-  gap: 1.75rem 2.75rem;               /* a wide gap between groups, so groups on one row read apart */
+  gap: 1.25rem 2.75rem;               /* a wide gap between groups, so groups on one row read apart */
   margin-top: 1.5rem;
 }
 .pr-group { grid-column: span var(--n); display: flex; flex-direction: column; min-width: 0; }
@@ -2418,3 +2418,22 @@ tr.ja-flash td { animation: ja-flash 1.2s ease-out; }
   .pr-page { --pr-quiet: #333d47; }
   .pr-tile { outline: 1px solid #7a8590; }
 }
+
+/* Preview (Mark, 3 Dec 2026: "any chance u can include a 'preview' of the sheet"): page 1, small and calm.
+   A quiet grey well holds the page; the page itself reads as paper (white, faint shadow). */
+.pr-tile__prev {
+  align-self: stretch;
+  display: flex; align-items: center; justify-content: center;
+  height: 7rem;
+  margin: -.375rem -.5rem .75rem;
+  border-radius: 10px;
+  background: #f2f4f6;
+  box-shadow: inset 0 0 0 1px rgba(22,32,42,.07);
+  overflow: hidden;
+}
+.pr-tile__prev img {
+  width: 100%; height: 100%; object-fit: cover; object-position: top center;
+  background: #fff;
+}
+.pr-tile:hover .pr-tile__prev img { opacity: .92; }
+
