@@ -119,7 +119,8 @@ def page(cfg: dict, data: dict | None = None) -> dict:
                 if isinstance(it, dict) and _ID.match(str(it.get("id", "")))
                 for r in [_row(it, root, folder_ok)] if r]
         if rows:
-            groups.append({"name": g.get("name", ""), "note": g.get("note", ""), "rows": rows})
+            groups.append({"name": g.get("name", ""), "note": g.get("note", ""),
+                           "sides": SIDES.get(g.get("sides", ""), ""), "rows": rows})
     return {"groups": groups, "folder_ok": folder_ok}
 
 

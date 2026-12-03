@@ -556,34 +556,31 @@ async function renderPrint() {
     view.innerHTML = `<div class="loading-panel">Opening Print…</div>`;
     let d;
     try { d = await getJSON("/api/print"); } catch (e) { view.innerHTML = errorPanel(e.message); return; }
-    // One action per row. Print = filled green; Open (another page) = outline, grouped last.
+    // One action per row: Print (pale blue pill) prints now; Open (blue text + arrow) leaves the page.
     const act = (r) => {
-        if (r.action === "open") {
-            return r.external
-                ? `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Open</a>`
-                : `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}">Open</a>`;
-        }
-        return r.external
-            ? `<a class="btn pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Print</a>`
-            : `<button class="btn pr-btn" data-src="${esc(r.url)}" type="button">Print</button>`;
+        const label = `${r.action === "open" ? "Open" : "Print"} ${r.name}${r.sides || r.groupSides ? ", double-sided" : ""}`;
+        const ext = r.external ? ` target="_blank" rel="noopener"` : "";
+        if (r.action === "open") return `<a class="pr-btn pr-btn--open" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">Open</a>`;
+        if (r.external) return `<a class="pr-btn" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">Print</a>`;
+        return `<button class="pr-btn" data-src="${esc(r.url)}" type="button" aria-label="${esc(label)}">Print</button>`;
     };
     const row = (r) => `
-        <li class="pr-row">
-            <div class="pr-what"><div class="pr-name">${esc(r.name)}</div>${r.note ? `<div class="pr-note">${esc(r.note)}</div>` : ""}</div>
-            <div class="pr-sides">${esc(r.sides)}</div>
+        <li class="pr-row${r.sides ? " pr-row--double" : ""}">
+            <div class="pr-row__text"><span class="pr-row__name">${esc(r.name)}</span>${r.note ? `<span class="pr-row__note">${esc(r.note)}</span>` : ""}</div>
+            <span class="pr-row__sides">${esc(r.sides)}</span>
             ${act(r)}
         </li>`;
     view.innerHTML = `
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <div class="pr-page">
-            <h1 class="page-title">Print</h1>
-            <p class="pr-sub">Press Print. Choose double-sided in the printer box where it says so.</p>
-            ${d.folder_ok ? "" : `<p class="pr-folder">The Hub can't reach the print folder. Print will open each sheet on Google Drive: print it from there.</p>`}
+            <h1 class="pr-title">Print</h1>
+            <p class="pr-intro">Press Print. Where it says <span class="pr-double">Double-sided</span>, choose double-sided in the printer box.</p>
+            ${d.folder_ok ? "" : `<p class="pr-notice" role="status"><strong>The Hub can't reach the print folder.</strong>Print will open each sheet on Google Drive. Print it from there.</p>`}
             ${d.groups.map((g) => `
             <section class="pr-group">
-                <h2>${esc(g.name)}</h2>
-                ${g.note ? `<p class="pr-group-note">${esc(g.note)}</p>` : ""}
-                <ul class="pr-rows">${g.rows.map(row).join("")}</ul>
+                <h2 class="pr-group__name">${esc(g.name)}</h2>
+                ${g.note || g.sides ? `<p class="pr-group__note">${esc(g.note)}${g.sides ? ` <span class="pr-double">${esc(g.sides)}</span>` : ""}</p>` : ""}
+                <ul class="pr-list">${g.rows.map((r) => row({ ...r, groupSides: g.sides })).join("")}</ul>
             </section>`).join("")}
         </div>`;
     view.querySelectorAll(".pr-btn[data-src]").forEach((b) =>

@@ -79,3 +79,10 @@ def test_shipped_list_is_valid():
     for g in data["groups"]:
         for it in g["items"]:
             assert it.get("hub_link") or it.get("drive_id")
+
+
+def test_group_sides_said_once(tmp_path):
+    data = {"groups": [{"name": "Price sheets", "sides": "double", "items": [
+        {"id": "price-sv", "name": "Single vision", "match": "X", "drive_id": "D"}]}]}
+    g = printlist.page({"print_sheets": {"dir": str(tmp_path)}}, data)["groups"][0]
+    assert g["sides"] == "Double-sided" and g["rows"][0]["sides"] == ""
