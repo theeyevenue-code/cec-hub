@@ -86,7 +86,7 @@ const routes = [
     { re: /^#\/scanner$/, fn: renderScanner },
     { re: /^#\/scanner-settings$/, fn: renderScanner },   // old link, same page
     { re: /^#\/scanner-help$/, fn: renderScannerHelp },
-    { re: /^#\/print$/, fn: renderPrint },
+    { re: /^#\/print(\/open)?$/, fn: (m) => renderPrint(!!m[1]) },   // /open = single price sheets shown
 ];
 
 /* Stale-tab guard (4 Nov 2026: staff had to refresh the Hub before Jobs arrived would text). A tab
@@ -117,6 +117,8 @@ function route() {
     document.body.classList.toggle("panel-mode", hash === "#/panel");
     // lens-mono = the Lens Finder's white, monochrome page (see .lens-page CSS)
     document.body.classList.toggle("lens-mono", hash === "#/lenses" || hash === "#/lensoptions");
+    // print-wide = the Print page uses the whole width of a big screen, so its previews can be large
+    document.body.classList.toggle("print-wide", hash === "#/print" || hash === "#/print/open");
     for (const r of routes) {
         const m = hash.match(r.re);
         if (m) { r.fn(m); window.scrollTo(0, 0); return; }
@@ -552,7 +554,7 @@ function renderScannerHelp() {
    One table of the sheets staff print most. Print sends the sheet from the synced Drive
    folder straight to the printer box; Open on Drive is there for when it can't. */
 
-async function renderPrint() {
+async function renderPrint(openNest = false) {
     view.innerHTML = `<div class="loading-panel">Opening Print…</div>`;
     let d;
     try { d = await getJSON("/api/print"); } catch (e) { view.innerHTML = errorPanel(e.message); return; }
@@ -572,11 +574,36 @@ async function renderPrint() {
         if (r.external) return `<a class="pr-tile" href="${esc(r.url)}"${ext} aria-label="${esc(label)}">${inner}</a>`;
         return `<button class="pr-tile" type="button" data-src="${esc(r.url)}" aria-label="${esc(label)}">${inner}</button>`;
     };
-    const group = (g) => `
-        <section class="pr-group" style="--n:${Math.min(g.rows.length, 6)}">
+    const span = (n) => `--n4:${Math.min(n, 4)}`;
+    // A plain group: a heading over its tiles.
+    const plain = (g) => `
+        <section class="pr-group" style="${span(g.rows.length)}">
             <header class="pr-group__head"><h2 class="pr-group__name">${esc(g.name)}</h2>${g.note ? `<p class="pr-group__note">${esc(g.note)}</p>` : ""}</header>
             <ul class="pr-tiles">${g.rows.map((r) => `<li>${tile(r, g.sides)}</li>`).join("")}</ul>
         </section>`;
+    // A nested group (Mark, 3 Dec 2026: "price list- combine into clickable nested stuff"): one tile for
+    // the full set (Print prints the set), and Pick one opens the single sheets in a row underneath.
+    const nested = (g, gi) => {
+        const [set, ...each] = g.rows;
+        const prev = set.thumb ? `<span class="pr-tile__prev pr-tile__prev--stack"><img src="${esc(set.thumb)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>` : "";
+        const print = set.external
+            ? `<a class="pr-tile__act" href="${esc(set.url)}" target="_blank" rel="noopener">Print</a>`
+            : `<button class="pr-tile__act" type="button" data-src="${esc(set.url)}" aria-label="Print ${esc(set.name)}, double-sided">Print</button>`;
+        return `
+        <section class="pr-group" style="${span(1)}">
+            <header class="pr-group__head"><h2 class="pr-group__name">${esc(g.name)}</h2></header>
+            <ul class="pr-tiles"><li><div class="pr-tile pr-tile--set">
+                ${prev}<span class="pr-tile__name">${esc(set.name)}</span>
+                ${g.sides ? `<span class="pr-tile__sides">${esc(g.sides)}</span>` : ""}
+                <span class="pr-set__acts">${print}<button class="pr-pick" type="button" aria-expanded="false" aria-controls="pr-nest-${gi}">Pick one</button></span>
+            </div></li></ul>
+        </section>
+        <div class="pr-nest" id="pr-nest-${gi}" hidden style="--each:${each.length}">
+            <h3 class="pr-nest__name">${esc(g.name)}, one at a time</h3>
+            <ul class="pr-tiles">${each.map((r) => `<li>${tile(r, g.sides)}</li>`).join("")}</ul>
+        </div>`;
+    };
+    const group = (g, gi) => (g.nest && g.rows.length > 1 ? nested(g, gi) : plain(g));
     view.innerHTML = `
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <div class="pr-page">
@@ -585,10 +612,21 @@ async function renderPrint() {
                 <p class="pr-intro">Where it says <span class="pr-double">Double-sided</span>, choose double-sided in the printer box.</p>
             </header>
             ${d.folder_ok ? "" : `<p class="pr-notice" role="status"><strong>The Hub can't reach the print folder.</strong>Print will open each sheet on Google Drive. Print it from there.</p>`}
-            <div class="pr-grid">${d.groups.map(group).join("")}</div>
+            <div class="pr-grid">${d.groups.map((g, gi) => group(g, gi)).join("")}</div>
         </div>`;
-    view.querySelectorAll(".pr-tile[data-src]").forEach((b) =>
+    view.querySelectorAll("[data-src]").forEach((b) =>
         b.addEventListener("click", () => printPdf(b.dataset.src, b)));
+    const pick = (b) => {
+        const panel = document.getElementById(b.getAttribute("aria-controls"));
+        const open = panel.hidden;
+        panel.hidden = !open;
+        b.setAttribute("aria-expanded", String(open));
+        b.textContent = open ? "Hide" : "Pick one";
+    };
+    view.querySelectorAll(".pr-pick").forEach((b) => {
+        b.addEventListener("click", () => pick(b));
+        if (openNest) pick(b);
+    });
 }
 
 // Print a PDF without leaving the Hub: load it in a hidden frame and open the printer box.

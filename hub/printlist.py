@@ -122,7 +122,8 @@ def page(cfg: dict, data: dict | None = None) -> dict:
                 for r in [_row(it, root, folder_ok)] if r]
         if rows:
             groups.append({"name": g.get("name", ""), "note": g.get("note", ""),
-                           "sides": SIDES.get(g.get("sides", ""), ""), "rows": rows})
+                           "sides": SIDES.get(g.get("sides", ""), ""), "nest": bool(g.get("nest")),
+                           "rows": rows})
     return {"groups": groups, "folder_ok": folder_ok}
 
 
@@ -143,7 +144,7 @@ def file_for(cfg: dict, item_id: str, data: dict | None = None) -> Path | None:
 # Only ids on the list, only PDFs from the print folder: never a patient document.
 
 THUMB_DIR = Path("C:/CEC/runtime/hub-print-thumbs")
-THUMB_WIDTH = 480          # px: drawn at about 170 px wide, sharp on a 2x screen
+THUMB_WIDTH = 760          # px: drawn up to about 380 px wide, sharp on a 2x screen
 THUMB_RATIO = 1.6          # width / height of the picture: the top of the sheet, in the tile's shape
 
 
@@ -157,12 +158,20 @@ def thumb_for(cfg: dict, item_id: str, data: dict | None = None) -> Path | None:
     pdf = file_for(cfg, item_id, data)
     if pdf is None:
         return None
+    data = data if data is not None else load_list()
+    zoom_in = 1.0
+    for _, it in _items(data):
+        if it["id"] == item_id:
+            try:
+                zoom_in = max(1.0, min(4.0, float(it.get("preview_zoom") or 1)))
+            except (TypeError, ValueError):
+                zoom_in = 1.0
     try:
         st = pdf.stat()
     except OSError:
         return None
     out_dir = thumbs_dir(cfg)
-    out = out_dir / f"{item_id}-{st.st_size}-{int(st.st_mtime)}-top.png"
+    out = out_dir / f"{item_id}-{st.st_size}-{int(st.st_mtime)}-top{THUMB_WIDTH}x{zoom_in:g}.png"
     if out.is_file():
         return out
     try:
@@ -173,8 +182,9 @@ def thumb_for(cfg: dict, item_id: str, data: dict | None = None) -> Path | None:
             r = page.rect
             # The top of the sheet only (its title and first lines), in the tile's shape: whole pages at
             # this size all look alike (Mark's-eyes review, 3 Dec 2026).
-            top = fitz.Rect(r.x0, r.y0, r.x1, r.y0 + min(r.height, r.width / THUMB_RATIO))
-            zoom = THUMB_WIDTH / r.width
+            w = r.width / zoom_in                      # preview_zoom: the top-left 1/n of the page
+            top = fitz.Rect(r.x0, r.y0, r.x0 + w, r.y0 + min(r.height, w / THUMB_RATIO))
+            zoom = THUMB_WIDTH / w
             pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=top, alpha=False)
             tmp = out.with_suffix(".tmp")
             pix.save(str(tmp), output="png")

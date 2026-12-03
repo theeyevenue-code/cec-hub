@@ -104,3 +104,14 @@ def test_thumb_made_once_per_version_and_only_for_listed_pdfs(folder, tmp_path):
     rows = {r["id"]: r for g in printlist.page(cfg, LIST)["groups"] for r in g["rows"]}
     assert rows["zeiss-box-labels"]["thumb"] == "/print/thumb/zeiss-box-labels"
     assert rows["scanner"]["thumb"] == ""
+
+
+def test_nested_group_and_label_zoom_shipped():
+    data = printlist.load_list()
+    price = next(g for g in data["groups"] if g["name"] == "Price sheets")
+    assert price.get("nest") and price["items"][0]["id"] == "price-all"
+    page = printlist.page({"print_sheets": {"dir": "Z:/nowhere"}}, data)
+    g = next(g for g in page["groups"] if g["name"] == "Price sheets")
+    assert g["nest"] is True and len(g["rows"]) == 6
+    labels = next(it for gg in data["groups"] for it in gg["items"] if it["id"] == "zeiss-box-labels")
+    assert labels.get("preview_zoom") == 2
