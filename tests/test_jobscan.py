@@ -292,7 +292,7 @@ def test_page_wires_dont_text_and_not_texted():
     from pathlib import Path
     js = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
     assert "/api/jobscan/nottexted" in js and "/api/jobscan/textnow" in js and "/api/jobscan/remove" in js
-    assert "{ ids, expected: ids.length, own, hold }" in js and "Don't text" in js
+    assert "{ ids, expected: ids.length + also.length, own, hold, also }" in js and "Don't text" in js
     assert "This can't be undone." in js and "send: true" in js
 
 
@@ -304,3 +304,27 @@ def test_text_now_passes_the_frame_answer_from_the_preview(agent, calls):
     assert "--own" not in calls[0][0]
     assert calls[1][0][-2:] == ["--own", "G1"] and calls[1][0][-3] == "--dry"
     assert calls[2][0][-2:] == ["--own", "none"] and "--dry" not in calls[2][0]
+
+
+# --- older jobs never texted (Mark, 3 Dec 2026) ---------------------------------------------------
+
+def test_confirm_passes_older_jobs_typed_only_and_counts_them(agent, calls):
+    calls.reply = {"ok": True, "nothing_changed": True, "counts": {"would": 1, "old": 1}, "results": []}
+    out = jobscan.confirm(agent, ["G1"], 2, ["G1", "G7"], None, ["G7", "8", "G1", "x"])
+    assert out["ok"] and calls[0][0][3:] == ["confirm", "--json", "--ids", "G1", "--own", "G1,G7", "--also", "G7"]
+    # the dialog's number counts the older jobs: a mismatch changes nothing
+    assert jobscan.confirm(agent, ["G1"], 1, None, None, ["G7"])["ok"] is False and len(calls) == 1
+
+
+def test_older_jobs_alone_can_be_confirmed_and_previewed(agent, calls):
+    calls.reply = {"ok": True, "texts": []}
+    jobscan.preview(agent, [], None, None, ["C5"])
+    assert calls[0][0][3:] == ["preview", "--json", "--also", "C5"]
+    jobscan.confirm(agent, [], 1, None, None, ["C5"])
+    assert calls[1][0][3:] == ["confirm", "--json", "--also", "C5"]
+
+
+def test_page_sends_older_jobs_on_confirm():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    assert "expected: ids.length + also.length" in js and "On the shelf - add" in js

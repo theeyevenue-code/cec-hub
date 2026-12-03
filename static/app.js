@@ -4901,14 +4901,23 @@ async function renderStocktake(sid) {
    received in the last 30 days that is not collected and has no delivered ready text, newest first,
    with the reason. "Text now" previews the exact text, then sends it through the agent's resend (same
    gates, dedupe and checks as Confirm); "Called them - remove" takes the row off (logged with who/when). */
+/* OLDER JOBS (Mark, 3 Dec 2026: "rescan old one and able to sms now ... or even better reminder system where a
+   related job comes up (same address, family group, etc) then prompt comes up to send sms now"). A rescanned job
+   that is already received but was never texted comes back state "old" ("Received 12 Sep - never texted"); every
+   scanned job brings "related": other received, never-texted jobs of the same patient, family group, mobile or
+   home address. They show under the list ("Also waiting for a text") with Add; an added one becomes an "old"
+   line. Confirm sends old lines as `also`: the agent re-checks each and texts it with the same approved text and
+   checks as every other job - one text per patient, nothing written to its received date. Shown only when the
+   agent says old_texts (switched on, or test mode). */
 const ja = { lines: new Map(), own: new Set(), framed: new Set(), gates: null, words: "", busy: false, seq: 0,
              texts: new Map(), pvSeq: 0, pvTimer: null, pvFor: "", hold: new Map(), holdReasons: [],
-             nt: null, ntBusy: "", ntOpen: new Map() };
+             nt: null, ntBusy: "", ntOpen: new Map(), oldOn: false };
 const JA_STATE = {
     ok: ["✓ Marks received on Confirm", "ja-ok"], received: ["Already received - skipped", "ja-grey"],
     looking: ["Checking…", "ja-wait"], cancelled: ["Cancelled - skipped", "ja-red"],
     notfound: ["Not found - skipped", "ja-red"], bad: ["Not a job number - skipped", "ja-red"],
     error: ["Couldn't check - skipped", "ja-red"], pick: ["Glasses or contacts?", "ja-wait"],
+    old: ["Never texted - texts on Confirm", "ja-old"],
 };
 const JA_TYPE = { glasses: ["GLASSES", "ja-type-g"], contacts: ["CONTACTS", "ja-type-c"] };
 
@@ -4928,6 +4937,7 @@ function renderJobsArrived() {
             <button class="btn btn-quiet" type="submit">Add</button>
         </form>
         <div id="ja-list"></div>
+        <section id="ja-rel" aria-label="Also waiting for a text"></section>
         <div id="ja-foot"></div>
         <section id="ja-nt" class="ja-nt-wrap" aria-label="Not texted yet"></section>
     </div>`;
@@ -4959,6 +4969,7 @@ async function jaLoadMode() {
     if (!d.ok) { box.innerHTML = `<div class="ja-banner ja-banner-red">${esc(d.error || "Not connected.")}</div>`; return; }
     ja.gates = d.gates; ja.words = d.mode_words || "";
     ja.holdReasons = Array.isArray(d.hold_reasons) ? d.hold_reasons : [];
+    ja.oldOn = !!d.old_texts;
     jaDraw();
     box.innerHTML = d.gates.dry_run
         ? `<div class="ja-banner ja-banner-test"><strong>TEST MODE</strong> - nothing will be changed or texted${d.fixture ? " (fake ZZTEST jobs)" : ""}</div>`
@@ -4995,6 +5006,7 @@ async function jaAdd(raw) {
     if (ciLocked(r)) { ciUnlockPanel(r.data, renderJobsArrived, "Jobs arrived"); return; }
     const d = r.data || {};
     const line = d.ok && (d.lines || [])[0];
+    if (line && line.state === "old" && line.own) ja.own.add(line.key);      // the frame answer saved at Confirm
     jaReplace(tmp, line
         ? (line.state === "pick" ? { ...line, key: "?" + line.id } : line)
         : { key: "!" + k.raw, id: k.raw, state: "error", reason: d.error || "The Hub didn't answer - scan it again." });
@@ -5037,6 +5049,53 @@ function jaHoldBox(l) {
 
 function jaReady() { return [...ja.lines.values()].filter((l) => l.state === "ok" && /^[GC]\d+$/.test(l.key)); }
 
+/* older jobs on the list (rescanned or added from the prompt): texted on Confirm, nothing written */
+function jaOld() { return ja.oldOn ? [...ja.lines.values()].filter((l) => l.state === "old" && /^[GC]\d+$/.test(l.key)) : []; }
+
+/* "Also waiting for a text": every scanned line's related jobs, once each, not already on the list */
+function jaRelated() {
+    if (!ja.oldOn) return [];
+    const seen = new Map();
+    for (const l of ja.lines.values()) {
+        for (const x of l.related || []) {
+            if (!ja.lines.has(x.key) && !seen.has(x.key)) seen.set(x.key, { ...x, via: l.name || "" });
+        }
+    }
+    return [...seen.values()];
+}
+
+function jaAddOld(key) {
+    const x = jaRelated().find((y) => y.key === key);
+    if (!x) return;
+    ja.lines.set(x.key, { key: x.key, id: String(x.job), type: x.type, name: x.name, lens: x.what, ordered: "",
+                          state: "old", reason: `Received ${x.received} - never texted`, received: x.received, relation: x.relation,
+                          own: !!x.own });
+    if (x.own) ja.own.add(x.key);
+    jaDraw();
+    document.getElementById("ja-in").focus();
+}
+
+function jaDrawRelated() {
+    const box = document.getElementById("ja-rel");
+    if (!box) return;
+    const rel = jaRelated();
+    if (!rel.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="ja-rel">
+        <h2 class="ja-rel-title">${rel.length} more ${rel.length === 1 ? "job is" : "jobs are"} waiting for a text</h2>
+        <p class="ja-rel-how">Arrived earlier, never texted. Find each one on the shelf first.</p>
+        <table class="ja-table ja-rel-table">
+            <thead><tr><th></th><th>Job</th><th>Patient</th><th>What</th><th class="ja-num">Arrived</th><th></th></tr></thead>
+            <tbody>${rel.map((x) => `<tr>
+                <td><span class="ja-chip ja-rel-chip">${esc(x.relation)}</span></td>
+                <td class="ja-job">${esc(x.job)}</td>
+                <td class="ja-name">${esc(x.name)}</td>
+                <td>${esc(x.what)}</td>
+                <td class="ja-num ja-nt-date">${esc(x.received)}</td>
+                <td class="ja-nt-btns"><button type="button" class="btn ja-rel-add" data-ja-add="${esc(x.key)}">On the shelf - add</button></td>
+            </tr>`).join("")}</tbody></table></div>`;
+    box.querySelectorAll("[data-ja-add]").forEach((b) => b.addEventListener("click", () => jaAddOld(b.dataset.jaAdd)));
+}
+
 function jaTypeCell(type) {
     const t = JA_TYPE[type];
     return t ? `<span class="ja-type ${t[1]}">${t[0]}</span>` : `<span class="ja-type ja-type-q">?</span>`;
@@ -5057,7 +5116,9 @@ function jaRow(l) {
             <td><button class="btn btn-quiet ja-x" type="button" data-ja-remove="${esc(l.key)}" aria-label="Remove job ${esc(l.id)}">Remove</button></td>
         </tr>`;
     }
-    const [word, cls] = JA_STATE[l.state] || JA_STATE.error;
+    const [word0, cls] = JA_STATE[l.state] || JA_STATE.error;
+    // an older job: the chip carries its one new fact, the arrival date (Fable pass, 3 Dec 2026)
+    const word = l.state === "old" ? `Arrived ${l.received || "?"} - never texted` : word0;
     const extra = [];
     if (l.call) extra.push(`<span class="ja-chip ja-call">${esc(l.call)}</span>`);
     if (l.trial) extra.push(`<span class="ja-chip ja-plain">Trial</span>`);
@@ -5074,6 +5135,14 @@ function jaRow(l) {
             extra.push(`<div><button type="button" class="ja-link" data-ja-frame="${esc(l.key)}" data-v="patient">Change: patient has the frame</button></div>`);
         }
     }
+    if (l.state === "old") {
+        if (l.relation) extra.push(`<div class="ja-old-when">${esc(l.relation)}</div>`);
+        extra.push(jaTextPreview(l.key));
+        if (l.type === "glasses") {
+            const on = ja.own.has(l.key);
+            extra.push(`<div><button type="button" class="ja-link" data-ja-frame="${esc(l.key)}" data-v="${on ? "here" : "patient"}">${on ? "Change: frame is here" : "Change: patient has the frame"}</button></div>`);
+        }
+    }
     if (l.state === "ok") {
         extra.push(jaHoldBox(l));
         if (ja.hold.has(l.key)) {
@@ -5084,8 +5153,9 @@ function jaRow(l) {
             extra.push(jaNeedsFrame(l) ? `<div class="ja-sms ja-sms-wait">Text: pick where the frame is first</div>` : jaTextPreview(l.key));
         }
     }
-    const why = [l.state !== "bad" && l.reason ? l.reason : "", l.note || ""].filter(Boolean);
-    const others = (l.others || []).map((o) => o.old
+    const why = [l.state !== "bad" && l.state !== "old" && l.reason ? l.reason : "", l.note || "",
+                 l.state === "received" && l.old_why ? l.old_why : ""].filter(Boolean);
+    const others = (l.state === "old" ? [] : l.others || []).map((o) => o.old   // older job: said once, on the new job's row
         ? `<div class="ja-other ja-other-old">Old open job - check: ${esc(o.what)}, job ${esc(o.job)} (ordered ${esc(o.ordered || "?")})</div>`
         : `<div class="ja-other">Patient has another open order: ${esc(o.what)}, job ${esc(o.job)}</div>`).join("");
     return `<tr class="${cls}${others ? " ja-has-others" : ""}" data-ja-row="${esc(l.key)}">
@@ -5105,6 +5175,9 @@ function jaTextPreview(key) {
     if (!t) return `<div class="ja-sms ja-sms-wait">Text: checking…</div>`;
     if (t.message) {
         const to = /mobile ending (\d+)/.exec(t.text || "");
+        // one text covering two lines (same patient): show it once, so it never reads as two texts
+        const first = [...ja.texts.values()].find((y) => y.message === t.message && y.text === t.text && ja.lines.has(y.key));
+        if (first && first.key !== key) return `<div class="ja-sms ja-sms-held">Same text as job ${esc(first.key.slice(1))}</div>`;
         return `<div class="ja-sms"><span class="ja-sms-to">Text to ${to ? "…" + esc(to[1]) : "the patient"}:</span><br>“${esc(t.message)}”</div>`;
     }
     return `<div class="ja-why">${esc(t.text || "No text")}</div>`;
@@ -5117,22 +5190,23 @@ function jaHoldList(ids) { return ids.filter((k) => ja.hold.get(k)).map((k) => `
 function jaPreviewSoon() {
     const ready = jaReady();
     const ids = ready.map((l) => l.key);
-    const own = ids.filter((k) => ja.own.has(k));
+    const also = jaOld().map((l) => l.key);
+    const own = ids.concat(also).filter((k) => ja.own.has(k));
     const hold = jaHoldList(ids);
-    const sig = ids.join(",") + "|" + own.join(",") + "|" + hold.join(",");
+    const sig = ids.join(",") + "|" + own.join(",") + "|" + hold.join(",") + "|" + also.join(",");
     if (sig === ja.pvFor) return;
     ja.pvFor = sig;
     ja.texts = new Map();
     clearTimeout(ja.pvTimer);
-    if (!ids.length) return;
+    if (!ids.length && !also.length) return;
     const seq = ++ja.pvSeq;
     ja.pvTimer = setTimeout(async () => {
         let r;
-        try { r = await ciCall("/api/jobscan/preview", { ids, own, hold }); } catch (e) { r = { status: 0, data: {} }; }
+        try { r = await ciCall("/api/jobscan/preview", { ids, own, hold, also }); } catch (e) { r = { status: 0, data: {} }; }
         if (seq !== ja.pvSeq) return;
         const d = r.data || {};
         ja.texts = new Map((d.ok ? d.texts || [] : []).map((t) => [t.key, t]));
-        if (!d.ok) ids.forEach((k) => ja.texts.set(k, { key: k, text: "Couldn't preview the text - Confirm still checks everything", message: "" }));
+        if (!d.ok) ids.concat(also).forEach((k) => ja.texts.set(k, { key: k, text: "Couldn't preview the text - Confirm still checks everything", message: "" }));
         jaDraw();
     }, 500);
 }
@@ -5172,35 +5246,44 @@ function jaDraw() {
         document.getElementById("ja-in").focus();
     }));
     jaPreviewSoon();
+    jaDrawRelated();
+    if (ja.nt) jaDrawNotTexted();
     const ready = jaReady();
     const n = ready.length;
+    const no = jaOld().length;
     const nc = ready.filter((l) => l.type === "contacts").length;
     const waiting = rows.some((l) => l.state === "looking");
     const picks = rows.filter((l) => l.state === "pick").length;
     const frames = rows.filter(jaNeedsFrame).length;
     const reasons = rows.filter(jaNeedsReason).length;
     const what = nc && nc < n ? `${n - nc} glasses + ${nc} contacts` : `${n} ${nc ? "contacts order" : "job"}${n === 1 ? "" : "s"}`;
+    const olds = `${no} older job${no === 1 ? "" : "s"}`;
     const label = reasons ? `Pick a reason for ${reasons} "Don't text" job${reasons === 1 ? "" : "s"} first`
-        : frames ? `Answer ${frames} frame question${frames === 1 ? "" : "s"} first` : `Confirm ${what}`;
+        : frames ? `Answer ${frames} frame question${frames === 1 ? "" : "s"} first`
+        : n && no ? `Confirm ${what} + text ${olds}` : no ? `Text ${olds}` : `Confirm ${what}`;
     foot.innerHTML = `${picks ? `<div class="ja-banner ja-banner-test">${picks} line${picks === 1 ? "" : "s"} need${picks === 1 ? "s" : ""} Glasses or Contacts picked first - ${picks === 1 ? "it is" : "they are"} left out until then.</div>` : ""}
-        <button id="ja-go" class="btn ja-go" type="button" ${n && !waiting && !ja.busy && !frames && !reasons ? "" : "disabled"}>
+        <button id="ja-go" class="btn ja-go" type="button" ${(n || no) && !waiting && !ja.busy && !frames && !reasons ? "" : "disabled"}>
         ${label}</button><div id="ja-msg"></div>`;
     document.getElementById("ja-go").addEventListener("click", jaConfirm);
 }
 
-function jaDialogText(ready) {
+function jaDialogText(ready, old) {
     const g = ja.gates || { dry_run: true };
     const n = ready.length;
+    const no = (old || []).length;
     const nc = ready.filter((l) => l.type === "contacts").length;
     const ng = n - nc;
     const ncall = ready.filter((l) => l.call).length;
-    const jobs = `${n} order${n === 1 ? "" : "s"}`;
+    const jobs = `${n + no} order${n + no === 1 ? "" : "s"}`;
     if (g.dry_run) return `TEST MODE: show what would happen for ${jobs}.\n\nNothing will be changed in Optomate and no texts will be sent.`;
     const parts = [];
     if (ng) parts.push(g.write_live ? `GLASSES: mark ${ng} job${ng === 1 ? "" : "s"} received in Optomate (tilt and wrap become 0; the old values go in the job's comments).`
                                     : `GLASSES: Optomate will NOT be changed (writes are switched off).`);
     if (nc) parts.push(g.cl_write_live ? `CONTACTS: mark ${nc} order${nc === 1 ? "" : "s"} received in Optomate.`
                                        : `CONTACTS: Optomate will NOT be changed (contacts writes are switched off).`);
+    // older jobs: texted now; a glasses job also gets the usual text-result note; its received date is not changed
+    if (no) parts.push(`OLDER JOBS: text ${no} job${no === 1 ? "" : "s"} already marked received (glasses jobs get the usual note saying if the text went; the received date is not changed):\n` +
+        old.map((l) => `  ${l.id} ${l.name || ""} - arrived ${l.received || "?"}`).join("\n"));
     if (g.sms === "live") {
         parts.push(`TEXTS: one text per patient, covering all their orders marked received here and naming their other open orders (no mobile or already texted = skipped).`);
         if (nc && g.cl_sms !== "live") parts.push(`Contacts orders are left out of texts (contacts texts are switched off).`);
@@ -5214,17 +5297,18 @@ function jaDialogText(ready) {
     const sibs = ready.filter((l) => !ja.hold.has(l.key) && (ja.texts.get(l.key) || {}).code === "other_held");
     if (sibs.length) parts.push(`ALSO NOT TEXTED: ${sibs.map((l) => l.id).join(", ")} - same patient as a "Don't text" job. Text it later from Not texted yet.`);
     if (ncall) parts.push(`${ncall} ortho-K / scleral order${ncall === 1 ? " gets" : "s get"} NO text - call ${ncall === 1 ? "that patient" : "those patients"}.`);
-    if (g.write_live || g.sms === "live") parts.push(`This can't be undone.`);
+    if (g.write_live || g.sms === "live" || no) parts.push(`This can't be undone.`);
     return parts.join("\n\n");
 }
 
 async function jaConfirm() {
     const ready = jaReady();
-    if (ja.busy || !ready.length) return;
+    const old = jaOld();
+    if (ja.busy || !(ready.length || old.length)) return;
     if ([...ja.lines.values()].some(jaNeedsFrame)) return;     // a frame question is still open
     if ([...ja.lines.values()].some(jaNeedsReason)) return;    // a Don't text tick has no reason yet
     const asked = Date.now();
-    if (!window.confirm(jaDialogText(ready))) {
+    if (!window.confirm(jaDialogText(ready, old))) {
         // a "No" faster than anyone can read = the browser blocked the box, not staff
         if (Date.now() - asked < 80) document.getElementById("ja-msg").innerHTML =
             errorPanel("The browser didn't show the confirm box. Refresh the page (F5), scan again, then Confirm.");
@@ -5238,7 +5322,9 @@ async function jaConfirm() {
     let r;
     const own = ids.filter((k) => ja.own.has(k));
     const hold = jaHoldList(ids);
-    try { r = await ciCall("/api/jobscan/confirm", { ids, expected: ids.length, own, hold }); }
+    const also = old.map((l) => l.key);            // older jobs: re-checked and texted by the agent, nothing written
+    own.push(...also.filter((k) => ja.own.has(k)));
+    try { r = await ciCall("/api/jobscan/confirm", { ids, expected: ids.length + also.length, own, hold, also }); }
     catch (e) { r = { status: 0, data: { error: "The Hub didn't answer. Scan the cards again: finished jobs show grey." } }; }
     ja.busy = false;
     if (ciLocked(r)) { ciUnlockPanel(r.data, renderJobsArrived, "Jobs arrived"); return; }
@@ -5254,8 +5340,8 @@ function jaResults(d) {
     const calls = (d.results || []).filter((x) => x.call).length;
     const head = d.nothing_changed
         ? `<div class="ja-banner ja-banner-test"><strong>TEST MODE - nothing was changed</strong></div>
-           <div class="ja-answer">${c.would || 0} would be marked received</div>`
-        : `<div class="ja-answer">${c.done || 0} marked received · ${d.texted || 0} texted${d.held ? ` · ${d.held} not texted (Don't text)` : ""}${c.failed ? ` · <span class="ja-bad">${c.failed} failed</span>` : ""}${calls ? ` · <span class="ja-callword">${calls} to call</span>` : ""}</div>`;
+           <div class="ja-answer">${c.would || 0} would be marked received${c.old ? ` · ${c.old} older job${c.old === 1 ? "" : "s"}` : ""}</div>`
+        : `<div class="ja-answer">${c.done || c.old ? "" : "0 marked received · "}${c.done ? `${c.done} marked received · ` : ""}${c.old ? `${c.old} older job${c.old === 1 ? "" : "s"} · ` : ""}${d.texted || 0} texted${d.held ? ` · ${d.held} not texted (Don't text)` : ""}${c.failed ? ` · <span class="ja-bad">${c.failed} failed</span>` : ""}${calls ? ` · <span class="ja-callword">${calls} to call</span>` : ""}</div>`;
     view.innerHTML = `<div class="ja-page">
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <h1 class="page-title">Jobs arrived</h1>
@@ -5263,11 +5349,14 @@ function jaResults(d) {
         <table class="ja-table ja-results">
             <thead><tr><th>Type</th><th>Job</th><th>Patient</th><th>Result</th><th>Optomate</th><th>Text</th></tr></thead>
             <tbody>${(d.results || []).map((x) => {
-                const [word, cls] = JA_OUT[x.outcome] || JA_OUT.failed;
+                // an older job's result is its text: Texted / Would text / Not texted (Fable pass, 3 Dec 2026)
+                const [word, cls] = x.outcome === "old"
+                    ? (x.sms_id ? ["Texted", "ja-ok"] : d.nothing_changed || /^(Would|Test) text/.test(x.text || "") ? ["Would text", "ja-wait"] : ["Not texted", "ja-grey"])
+                    : JA_OUT[x.outcome] || JA_OUT.failed;
                 return `<tr class="${cls}">
                     <td>${jaTypeCell(x.type)}</td>
                     <td class="ja-job">${esc(x.id)}</td>
-                    <td class="ja-name">${esc(x.name)}${(x.others || []).map((o) => `<div class="ja-other${o.old ? " ja-other-old" : ""}">${o.old ? "Old open job - check" : "Still open"}: ${esc(o.what)}, job ${esc(o.job)}</div>`).join("")}</td>
+                    <td class="ja-name">${esc(x.name)}${(x.old ? [] : x.others || []).map((o) => `<div class="ja-other${o.old ? " ja-other-old" : ""}">${o.old ? "Old open job - check" : "Still open"}: ${esc(o.what)}, job ${esc(o.job)}</div>`).join("")}</td>
                     <td><span class="ja-chip">${esc(word)}</span></td>
                     <td>${esc(x.write)}</td>
                     <td>${x.summary ? `<div class="ja-summary">${esc(x.summary)}</div>` : x.own ? `<span class="ja-chip ja-plain">Patient has the frame</span> ` : ""}${x.summary ? "" : x.call ? `<span class="ja-chip ja-call">${esc(x.text)}</span>` : esc(x.text)}${x.message ? `<div class="ja-sms">“${esc(x.message)}”</div>` : ""}${x.job_note ? `<div class="ja-why">${esc(x.job_note)}</div>` : ""}</td>
@@ -5308,7 +5397,9 @@ function jaDrawNotTexted(msg) {
     const box = document.getElementById("ja-nt");
     const d = ja.nt;
     if (!box || !d) return;
-    const rows = d.rows || [];
+    // a job already added above as an older job is texted by Confirm: not offered a second way here
+    const onList = document.getElementById("ja-list") ? new Set(jaOld().map((l) => l.key)) : new Set();
+    const rows = (d.rows || []).filter((x) => !onList.has(x.key));
     const test = d.gates && d.gates.dry_run;
     const row = (x) => {
         const open = ja.ntOpen.get(x.key);
@@ -5332,7 +5423,7 @@ function jaDrawNotTexted(msg) {
                 <button type="button" class="btn btn-quiet" data-nt-remove="${esc(x.key)}">Called them - remove</button></td>
         </tr>`;
     };
-    box.innerHTML = `<h2 class="ja-nt-title">Not texted yet <span class="ja-nt-n">${d.total || 0}</span></h2>
+    box.innerHTML = `<h2 class="ja-nt-title">Not texted yet <span class="ja-nt-n">${Math.max(0, (d.total || 0) - ((d.rows || []).length - rows.length))}</span></h2>
         <p class="ja-how">Received in the last ${esc(d.days || 30)} days, not collected, no text delivered. Check after the arrivals.${test ? " TEST MODE - nothing is sent or saved." : ""}</p>
         ${msg ? `<div class="ja-nt-msg">${esc(msg)}</div>` : ""}
         ${rows.length ? `<div class="ja-nt-key"><span class="ja-nt-red">Text didn't reach them</span><span class="ja-nt-amber">Call or check</span><span class="ja-nt-grey">Staff chose / done in Optomate</span></div>

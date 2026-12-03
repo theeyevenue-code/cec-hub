@@ -1144,7 +1144,7 @@ def jobscan_lookup():
 @staff_only
 def jobscan_preview():
     data = request.get_json(silent=True) or {}
-    out = jobscan.preview(_integrations(), data.get("ids"), data.get("own"), data.get("hold"))
+    out = jobscan.preview(_integrations(), data.get("ids"), data.get("own"), data.get("hold"), data.get("also"))
     return _no_store(jsonify(out)), (200 if out.get("ok") else 400)
 
 
@@ -1153,13 +1153,13 @@ def jobscan_preview():
 def jobscan_confirm():
     data = request.get_json(silent=True) or {}
     out = jobscan.confirm(_integrations(), data.get("ids"), data.get("expected"), data.get("own"),
-                          data.get("hold"))
+                          data.get("hold"), data.get("also"))
     if out.get("ok"):
         c = out.get("counts") or {}
-        logger.info("Jobs arrived: confirm %s - done %d, would %d, skipped %d, failed %d, texted %d, held %d",
+        logger.info("Jobs arrived: confirm %s - done %d, would %d, skipped %d, failed %d, texted %d, held %d, older %d",
                     "TEST MODE" if out.get("nothing_changed") else "live",
                     c.get("done", 0), c.get("would", 0), c.get("skipped", 0), c.get("failed", 0),
-                    int(out.get("texted") or 0), int(out.get("held") or 0))
+                    int(out.get("texted") or 0), int(out.get("held") or 0), c.get("old", 0))
     else:
         logger.info("Jobs arrived: confirm not done (%s)",
                     "timeout" if out.get("timeout") else "refused")

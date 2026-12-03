@@ -21,6 +21,12 @@ Only validated job numbers are ever passed to the subprocess: a bare number, or 
 "G35144" (glasses) / "C5100" (contacts) - contact lens orders share numbers with glasses jobs
 (agent quirk #87); the engine takes whichever is open and asks staff to pick when both are.
 
+OLDER JOBS (Mark, 3 Dec 2026: "rescan old one and able to sms now ... or even better reminder system
+where a related job comes up"): lookup marks a rescanned received job that was never texted state "old" and
+lists other waiting jobs of related patients ("related"); staff Add them and Confirm sends them as --also
+(typed keys only) - the agent re-checks each and texts it with the same text and checks; nothing written.
+Off unless the agent's OLD_JOB_TEXTS_LIVE (or test mode) - status says old_texts.
+
 PRIVACY: names come back in the answer for the staff page only. Nothing here logs a name,
 a mobile or a message - app.py logs counts.
 """
@@ -102,7 +108,7 @@ def clean_holds(raw, good: list[str]) -> tuple[list[str], bool]:
 
 def run(cfg: dict, command: str, ids: list[str] | None = None,
         own: list[str] | None = None, hold: list[str] | None = None,
-        extra: list[str] | None = None) -> dict:
+        extra: list[str] | None = None, also: list[str] | None = None) -> dict:
     """Run the agent's engine. Never raises. own = glasses jobs switched to "Replacement lenses";
     hold = "Don't text" jobs with their reason code."""
     if not connected(cfg):
@@ -120,6 +126,10 @@ def run(cfg: dict, command: str, ids: list[str] | None = None,
         if not all(ID_RE.match(h.partition(":")[0]) and HOLD_RE.match(h.partition(":")[2]) for h in hold):
             return {"ok": False, "error": "Only job numbers can be checked."}
         args += ["--hold", ",".join(hold)]
+    if also:
+        if not all(TYPED_RE.match(i) for i in also):
+            return {"ok": False, "error": "Only job numbers can be checked."}
+        args += ["--also", ",".join(also)]
     args += extra or []
     python = (cfg.get("optomate_agent") or {}).get("python") or sys.executable
     try:
@@ -168,39 +178,47 @@ def _own(own_raw, good: list[str]) -> list[str]:
     return [i for i in own_good if i in good and i.startswith("G")]
 
 
-def preview(cfg: dict, raw, own_raw=None, hold_raw=None) -> dict:
+def clean_also(raw, good: list[str]) -> list[str]:
+    """Older jobs (already received, never texted): typed G123 / C123 only, not also being confirmed."""
+    ids, _ = clean_ids(raw)
+    return [i for i in ids if TYPED_RE.match(i) and i not in good]
+
+
+def preview(cfg: dict, raw, own_raw=None, hold_raw=None, also_raw=None) -> dict:
     """The text each scanned job would get (Mark, 4 Nov 2026: staff see what goes out).
     A dry run of Confirm in the agent: nothing written, nothing sent."""
     good, _ = clean_ids(raw)
-    if not good:
+    also = clean_also(also_raw, good)
+    if not good and not also:
         return {"ok": True, "texts": []}
     hold, ok = clean_holds(hold_raw, good)
     if not ok:
         return {"ok": False, "error": "Pick a reason for each \"Don't text\" job."}
-    return run(cfg, "preview", good, _own(own_raw, good), hold)
+    return run(cfg, "preview", good, _own(own_raw, good + also), hold, also=also)
 
 
-def confirm(cfg: dict, raw, expected, own_raw=None, hold_raw=None) -> dict:
+def confirm(cfg: dict, raw, expected, own_raw=None, hold_raw=None, also_raw=None) -> dict:
     """expected = how many jobs the dialog promised; a mismatch changes nothing.
     own_raw = glasses jobs staff switched to "Replacement lenses" (own frame, patient has it;
     Mark 4 Nov 2026) - only ones also being confirmed, glasses only.
     hold_raw = "Don't text" jobs with their reason (25 Nov 2026); a hold without a usable reason
     stops the whole confirm (nothing changed) rather than texting that patient."""
     good, _ = clean_ids(raw)
-    if not good:
+    also = clean_also(also_raw, good)          # older jobs: counted in the dialog's number too
+    if not good and not also:
         return {"ok": False, "error": "No jobs to confirm."}
     try:
         expected = int(expected)
     except (TypeError, ValueError):
         expected = -1
-    if expected != len(good):
+    if expected != len(good) + len(also):
         return {"ok": False, "error": "The list changed while the box was open. Nothing changed - "
                                       "press Confirm again."}
     hold, ok = clean_holds(hold_raw, good)
     if not ok:
         return {"ok": False, "error": "A \"Don't text\" job has no reason picked. Nothing changed - "
                                       "pick a reason, then Confirm again."}
-    return run(cfg, "confirm", good, _own(own_raw, good), hold)
+    return run(cfg, "confirm", good, _own(own_raw, good + also), hold, also=also)
 
 
 # --- Not texted yet (25 Nov 2026) -------------------------------------------------------------
