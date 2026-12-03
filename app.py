@@ -21,7 +21,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory
 
-from hub import checkin, integrations, jobscan, lenses, lensoptions, pricesheets, sendguide, sop_parser
+from hub import checkin, integrations, jobscan, lenses, lensoptions, pricesheets, printlist, sendguide, sop_parser
 from hub import lenschat, pickjob, sheetdevice, sheetjob, workqueue
 from hub.assistant import core as assistant, registry as assistant_registry
 from hub.assistant.adapters import ReadContext
@@ -671,6 +671,27 @@ def pricesheets_asset(kind, filename):
         return make_response("Not found", 404)
     # send_from_directory refuses anything outside the folder.
     return send_from_directory(base, filename)
+
+
+# --- Print (hub/printlist.py) -------------------------------------------------
+# Mark, 3 Dec 2026: "maybe cec hub can have a 'print' section with commonly printed stuff".
+# The sheets are printed straight from the synced Drive folder; no patient data, so no
+# staff code (same as the price sheets).
+
+@app.route("/api/print")
+def print_page():
+    return _json((200, printlist.page(_integrations())))
+
+
+@app.route("/print/file/<item_id>")
+def print_file(item_id):
+    f = printlist.file_for(_integrations(), item_id)
+    if f is None:
+        return _no_store(make_response(
+            "That sheet isn't on this computer right now. Go back to Print and press Open on Drive.", 404))
+    resp = send_from_directory(f.parent, f.name, mimetype="application/pdf")
+    resp.headers["Content-Disposition"] = "inline"
+    return _no_store(resp)
 
 
 # --- Lens options (hub/lensoptions.py) ----------------------------------------

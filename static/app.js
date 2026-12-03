@@ -86,6 +86,7 @@ const routes = [
     { re: /^#\/scanner$/, fn: renderScanner },
     { re: /^#\/scanner-settings$/, fn: renderScanner },   // old link, same page
     { re: /^#\/scanner-help$/, fn: renderScannerHelp },
+    { re: /^#\/print$/, fn: renderPrint },
 ];
 
 /* Stale-tab guard (4 Nov 2026: staff had to refresh the Hub before Jobs arrived would text). A tab
@@ -545,6 +546,74 @@ function renderScannerHelp() {
     return renderScannerPage("card",
         `<a class="btn btn-quiet btn-back" href="#/scanner">← Scanner codes</a>`,
         "this card comes from Mark's notes, so it changes when they do", false);
+}
+
+/* --- Print (Mark, 3 Dec 2026: "a 'print' section with commonly printed stuff") ------
+   One table of the sheets staff print most. Print sends the sheet from the synced Drive
+   folder straight to the printer box; Open on Drive is there for when it can't. */
+
+async function renderPrint() {
+    view.innerHTML = `<div class="loading-panel">Opening Print…</div>`;
+    let d;
+    try { d = await getJSON("/api/print"); } catch (e) { view.innerHTML = errorPanel(e.message); return; }
+    // One action per row. Print = filled green; Open (another page) = outline, grouped last.
+    const act = (r) => {
+        if (r.action === "open") {
+            return r.external
+                ? `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Open</a>`
+                : `<a class="btn btn-quiet pr-btn" href="${esc(r.url)}">Open</a>`;
+        }
+        return r.external
+            ? `<a class="btn pr-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Print</a>`
+            : `<button class="btn pr-btn" data-src="${esc(r.url)}" type="button">Print</button>`;
+    };
+    const row = (r) => `
+        <li class="pr-row">
+            <div class="pr-what"><div class="pr-name">${esc(r.name)}</div>${r.note ? `<div class="pr-note">${esc(r.note)}</div>` : ""}</div>
+            <div class="pr-sides">${esc(r.sides)}</div>
+            ${act(r)}
+        </li>`;
+    view.innerHTML = `
+        <a class="btn btn-quiet btn-back" href="#/">← Home</a>
+        <div class="pr-page">
+            <h1 class="page-title">Print</h1>
+            <p class="pr-sub">Press Print. Choose double-sided in the printer box where it says so.</p>
+            ${d.folder_ok ? "" : `<p class="pr-folder">The Hub can't reach the print folder. Print will open each sheet on Google Drive: print it from there.</p>`}
+            ${d.groups.map((g) => `
+            <section class="pr-group">
+                <h2>${esc(g.name)}</h2>
+                ${g.note ? `<p class="pr-group-note">${esc(g.note)}</p>` : ""}
+                <ul class="pr-rows">${g.rows.map(row).join("")}</ul>
+            </section>`).join("")}
+        </div>`;
+    view.querySelectorAll(".pr-btn[data-src]").forEach((b) =>
+        b.addEventListener("click", () => printPdf(b.dataset.src, b)));
+}
+
+// Print a PDF without leaving the Hub: load it in a hidden frame and open the printer box.
+// iPad / phone browsers can't print a framed PDF, so they open it in a new tab instead.
+function printPdf(src, button) {
+    const touch = matchMedia("(pointer: coarse)").matches;
+    if (touch) { window.open(src, "_blank", "noopener"); return; }
+    const old = document.getElementById("pr-frame");
+    if (old) old.remove();
+    const f = document.createElement("iframe");
+    f.id = "pr-frame";
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    const label = button.textContent;
+    button.textContent = "Opening…";
+    button.disabled = true;
+    const done = () => { button.textContent = label; button.disabled = false; };
+    f.onload = () => {
+        setTimeout(() => {
+            try { f.contentWindow.focus(); f.contentWindow.print(); }
+            catch (e) { window.open(src, "_blank", "noopener"); }
+            done();
+        }, 400);
+    };
+    f.src = src;
+    document.body.appendChild(f);
+    setTimeout(done, 8000);
 }
 
 /* --- Invoices (the supplier-invoice helper) ------------------------------------ */

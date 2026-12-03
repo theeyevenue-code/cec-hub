@@ -2307,3 +2307,29 @@ tr.ja-flash td { animation: ja-flash 1.2s ease-out; }
     #ja-list .ja-table th:nth-child(5), #ja-list .ja-table tr:not(.ja-others-row) td:nth-child(5) { display: none; }
     #ja-list .ja-table td { padding: 8px 6px; }
 }
+
+/* Print page (Mark, 3 Dec 2026; Apple pass): hierarchy by size and space, hairlines, green only on the button */
+.pr-page { max-width: 780px; }
+.pr-sub { font-size: 19px; margin-top: 6px; }
+.pr-folder { margin-top: 18px; padding: 14px 18px; border-radius: 12px; font-size: 17px;
+    background: #fff6df; border: 1px solid #d9b23a; color: #5d4a00; }
+.pr-group { margin-top: 44px; }
+.pr-group h2 { font-size: 22px; font-weight: 800; line-height: 1.25; color: var(--ink); }
+.pr-group-note { font-size: 17px; color: var(--muted); margin-top: 2px; }
+.pr-rows { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--ink); }
+.pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 116px; align-items: center;
+    column-gap: 20px; padding: 12px 0; border-bottom: 1px solid #dfe5e2; }
+.pr-name { font-size: 18px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.pr-note { font-size: 17px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.pr-sides { font-size: 17px; font-weight: 700; color: var(--ink); }
+.pr-row .pr-btn { font-size: 18px; min-height: 48px; padding: 8px 0; width: 116px; border-radius: 12px; }
+.pr-row .pr-btn:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .pr-row .pr-btn:active { transform: none; } }
+@media (max-width: 600px) {
+    .pr-row { grid-template-columns: minmax(0, 1fr) 104px; grid-template-areas: "what btn" "sides btn"; column-gap: 14px; }
+    .pr-what { grid-area: what; }
+    .pr-sides { grid-area: sides; }
+    .pr-sides:empty { display: none; }
+    .pr-row:has(.pr-sides:empty) .pr-what { grid-row: 1 / 3; }
+    .pr-row .pr-btn { grid-area: btn; width: 104px; }
+}

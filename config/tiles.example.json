@@ -127,6 +127,13 @@
       "name": "Recalls",
       "description": "See who's due, check who'd get a text before it's sent",
       "link": "#/recalls"
+    },
+    {
+      "id": "print",
+      "icon": "⎙",
+      "name": "Print",
+      "description": "Box labels, price sheets, order forms. One click to print",
+      "link": "#/print"
     }
   ]
 }
