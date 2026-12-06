@@ -2104,7 +2104,16 @@ function recallMonthOptions(selected) {
     return opts.join("");
 }
 
-function renderRecalls() {
+/* Recalls and Health fund texts list patients, so a computer other than the server unlocks
+   once with the staff code, like Check-in (6 Dec 2026). True = carry on rendering. */
+async function staffUnlocked(after, title) {
+    const r = await ciCall("/api/staff/check");
+    if (ciLocked(r)) { ciUnlockPanel(r.data, after, title); return false; }
+    return true;
+}
+
+async function renderRecalls() {
+    if (!(await staffUnlocked(renderRecalls, "Recalls"))) return;
     const now = new Date();
     const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     view.innerHTML = `
@@ -2676,7 +2685,8 @@ const HF_TOUCHES = [
     { code: "HF2", label: "Mid Nov - last reminder" },
 ];
 
-function renderHealthFund() {
+async function renderHealthFund() {
+    if (!(await staffUnlocked(renderHealthFund, "Health fund texts"))) return;
     const nowD = new Date();
     const dec = nowD.getMonth() === 10 && nowD.getDate() >= 14;   // from mid-Nov show the last reminder
     view.innerHTML = `

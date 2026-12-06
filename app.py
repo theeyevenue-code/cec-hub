@@ -247,163 +247,9 @@ def order_check():
     return jsonify(ordercheck.check(_integrations(), order))
 
 
-@app.route("/api/recall/preview", methods=["POST"])
-def recall_preview():
-    """Build a recall batch preview for one month + touch: full patient list,
-    exact messages, tick-box state. Practice-network only, like every other Hub
-    page. Nothing can be sent from here."""
-    from hub import recall
-    data = request.get_json(silent=True) or {}
-    result = recall.preview(_integrations(), data.get("month", ""),
-                            data.get("touch", "T0"), data.get("filters"))
-    # Deliberately not logging patients — the log is not the place for PHI.
-    return jsonify(result)
-
-
-@app.route("/api/recall/deselect", methods=["POST"])
-def recall_deselect():
-    """Remember which patients Mark un-ticked for one batch (stored with the
-    agent so the eventual sender honours it)."""
-    from hub import recall
-    data = request.get_json(silent=True) or {}
-    result = recall.set_deselected(_integrations(), data.get("month", ""),
-                                   data.get("touch", "T0"),
-                                   data.get("pids", []))
-    if result.get("ok"):
-        # Who reviewed the batch, and how many they held back — no patient data.
-        logger.info(f"Recall batch {data.get('month')}/{data.get('touch')}: "
-                    f"{result['deselected']} patient(s) un-ticked by {_staff_name()}")
-    status = 400 if result.get("error") else 200
-    return jsonify(result), status
-
-
-@app.route("/api/recall/send", methods=["POST"])
-def recall_send():
-    """Send the reviewed recall batch. Layers of protection: the agent's config
-    gates (off = dry run, nothing sends), the batch-hash check (list changed =
-    refuse), the safety cap, and the crash journal. Who pressed it is logged."""
-    from hub import recall
-    data = request.get_json(silent=True) or {}
-    result = recall.send(_integrations(), data.get("month", ""),
-                         data.get("touch", "T0"), data.get("hash", ""),
-                         data.get("limit"), data.get("filters"))
-    if result.get("sent"):
-        logger.info(f"RECALL SEND by {_staff_name()}: {data.get('month')}/"
-                    f"{data.get('touch')} -> {result.get('sent')} sent, "
-                    f"{result.get('failed', 0)} failed")
-    status = 400 if result.get("error") else 200
-    return jsonify(result), status
-
-
-@app.route("/api/fundsms/preview", methods=["POST"])
-def fundsms_preview():
-    """Health-fund texts: the full list for HF1 (Nov) or HF2 (Dec). Sends nothing."""
-    from hub import fundsms
-    data = request.get_json(silent=True) or {}
-    return jsonify(fundsms.preview(_integrations(), data.get("touch", "HF1"), data.get("filters")))
-
-
-@app.route("/api/fundsms/deselect", methods=["POST"])
-def fundsms_deselect():
-    from hub import fundsms
-    data = request.get_json(silent=True) or {}
-    result = fundsms.set_deselected(_integrations(), data.get("touch", ""), data.get("year"),
-                                    data.get("pids", []))
-    if result.get("ok"):
-        logger.info(f"Health-fund texts {data.get('touch')}: {result['deselected']} "
-                    f"patient(s) un-ticked by {_staff_name()}")
-    return jsonify(result), (400 if result.get("error") else 200)
-
-
-@app.route("/api/fundsms/send", methods=["POST"])
-def fundsms_send():
-    """Send the reviewed health-fund list. The agent's own gate (off = dry run),
-    the list fingerprint, the cap, the pilot and the crash journal all apply."""
-    from hub import fundsms
-    data = request.get_json(silent=True) or {}
-    result = fundsms.send(_integrations(), data.get("touch", ""), data.get("hash", ""),
-                          data.get("limit"), data.get("filters"))
-    if result.get("sent"):
-        logger.info(f"HEALTH-FUND SEND by {_staff_name()}: {data.get('touch')} -> "
-                    f"{result.get('sent')} sent, {result.get('failed', 0)} failed")
-    return jsonify(result), (400 if result.get("error") else 200)
-
-
-@app.route("/api/contactlog/search", methods=["POST"])
-def contactlog_search():
-    """Who got what: find a patient by name. POST so the name never sits in a URL
-    or a log line; nothing about the patient is logged; read-only."""
-    from hub import contactlog
-    data = request.get_json(silent=True) or {}
-    return _no_store(jsonify(contactlog.search(_integrations(), data.get("q", ""))))
-
-
-@app.route("/api/contactlog/timeline", methods=["POST"])
-def contactlog_timeline():
-    """Who got what: every text and email one patient got, newest first. Read-only."""
-    from hub import contactlog
-    data = request.get_json(silent=True) or {}
-    return _no_store(jsonify(contactlog.timeline(_integrations(), data.get("pid"))))
-
-
-@app.route("/api/recall/success")
-def recall_success():
-    """How many texted patients went on to book (optionally ?months=N)."""
-    from hub import recall
-    return jsonify(recall.success(_integrations(), request.args.get("months")))
-
-
-@app.route("/api/recall/history")
-def recall_history():
-    """What's been sent — by month and by patient (the dedup log, visible)."""
-    from hub import recall
-    return jsonify(recall.history(_integrations()))
-
-
-@app.route("/recall-chase-sheet")
-def recall_chase_sheet():
-    """Serve the phone recall list (optionally ?month=YYYY-MM). PHI —
-    practice network only, like the rest of the Hub."""
-    from hub import recall
-    path = recall.chase_sheet_file(_integrations(), request.args.get("month", ""))
-    if path is None:
-        return ("That phone list hasn't been made yet — press "
-                "\"Make the list\" first.", 404)
-    return send_from_directory(path.parent, path.name)
-
-
-@app.route("/api/recall/chasesheet", methods=["POST"])
-def recall_chase_refresh():
-    """Regenerate the phone recall list, by month when given (read-only
-    against Optomate; writes a local file). Slow (~1 min) — the UI says so."""
-    from hub import recall
-    data = request.get_json(silent=True) or {}
-    result = recall.refresh_chase_sheet(_integrations(), data.get("month", ""))
-    if result.get("ok"):
-        logger.info(f"Phone recall list ({data.get('month') or 'rolling'}) "
-                    f"regenerated by {_staff_name()}: "
-                    f"{result.get('patients')} patients")
-    status = 400 if result.get("error") else 200
-    return jsonify(result), status
-
-
-@app.route("/recall-preview/<month>/<touch>")
-def recall_preview_file(month, touch):
-    """Serve the generated recall patient list (PHI — practice network only, same
-    as the rest of the Hub). Path is rebuilt from a validated month+touch, never
-    from anything the caller supplies."""
-    from hub import recall
-    path = recall.preview_file(_integrations(), month, touch)
-    if path is None:
-        return ("That preview hasn't been made yet — press "
-                "\"Show me who would get a text\" first.", 404)
-    return send_from_directory(path.parent, path.name)
-
-
-# --- Check-in (iPad registration form) ---------------------------------------
-# Routes only; the logic is hub/checkin.py. Patient details pass through these
-# responses to staff screens and the iPad, never into hub.log: nothing below
-# logs a request body, and names travel in POST bodies, never in a URL.
+# --- Staff guard ------------------------------------------------------------
+# Defined above the first route that uses it (Recalls, 6 Dec 2026: patient lists and the
+# recall send were open to any device on the network).
 
 def _no_store(resp):
     resp.headers["Cache-Control"] = "no-store"
@@ -448,7 +294,7 @@ def _staff_refusal():
         return None
     return _no_store(jsonify({
         "staff_needed": True, "code_set": bool(checkin.staff_code(cfg)),
-        "error": "Check-in is locked on this computer. Type the staff code to unlock it."})), 403
+        "error": "This page is locked on this computer. Type the staff code to unlock it."})), 403
 
 
 def staff_only(view):
@@ -459,6 +305,186 @@ def staff_only(view):
             return refused
         return view(*args, **kwargs)
     return wrapped
+
+
+@app.route("/api/staff/check")
+@staff_only
+def staff_check():
+    """200 when this computer may open staff pages; else the staff-code refusal."""
+    return _no_store(jsonify({"ok": True}))
+
+
+@app.route("/api/recall/preview", methods=["POST"])
+@staff_only
+def recall_preview():
+    """Build a recall batch preview for one month + touch: full patient list,
+    exact messages, tick-box state. Practice-network only, like every other Hub
+    page. Nothing can be sent from here."""
+    from hub import recall
+    data = request.get_json(silent=True) or {}
+    result = recall.preview(_integrations(), data.get("month", ""),
+                            data.get("touch", "T0"), data.get("filters"))
+    # Deliberately not logging patients — the log is not the place for PHI.
+    return jsonify(result)
+
+
+@app.route("/api/recall/deselect", methods=["POST"])
+@staff_only
+def recall_deselect():
+    """Remember which patients Mark un-ticked for one batch (stored with the
+    agent so the eventual sender honours it)."""
+    from hub import recall
+    data = request.get_json(silent=True) or {}
+    result = recall.set_deselected(_integrations(), data.get("month", ""),
+                                   data.get("touch", "T0"),
+                                   data.get("pids", []))
+    if result.get("ok"):
+        # Who reviewed the batch, and how many they held back — no patient data.
+        logger.info(f"Recall batch {data.get('month')}/{data.get('touch')}: "
+                    f"{result['deselected']} patient(s) un-ticked by {_staff_name()}")
+    status = 400 if result.get("error") else 200
+    return jsonify(result), status
+
+
+@app.route("/api/recall/send", methods=["POST"])
+@staff_only
+def recall_send():
+    """Send the reviewed recall batch. Layers of protection: the agent's config
+    gates (off = dry run, nothing sends), the batch-hash check (list changed =
+    refuse), the safety cap, and the crash journal. Who pressed it is logged."""
+    from hub import recall
+    data = request.get_json(silent=True) or {}
+    result = recall.send(_integrations(), data.get("month", ""),
+                         data.get("touch", "T0"), data.get("hash", ""),
+                         data.get("limit"), data.get("filters"))
+    if result.get("sent"):
+        logger.info(f"RECALL SEND by {_staff_name()}: {data.get('month')}/"
+                    f"{data.get('touch')} -> {result.get('sent')} sent, "
+                    f"{result.get('failed', 0)} failed")
+    status = 400 if result.get("error") else 200
+    return jsonify(result), status
+
+
+@app.route("/api/fundsms/preview", methods=["POST"])
+@staff_only
+def fundsms_preview():
+    """Health-fund texts: the full list for HF1 (Nov) or HF2 (Dec). Sends nothing."""
+    from hub import fundsms
+    data = request.get_json(silent=True) or {}
+    return jsonify(fundsms.preview(_integrations(), data.get("touch", "HF1"), data.get("filters")))
+
+
+@app.route("/api/fundsms/deselect", methods=["POST"])
+@staff_only
+def fundsms_deselect():
+    from hub import fundsms
+    data = request.get_json(silent=True) or {}
+    result = fundsms.set_deselected(_integrations(), data.get("touch", ""), data.get("year"),
+                                    data.get("pids", []))
+    if result.get("ok"):
+        logger.info(f"Health-fund texts {data.get('touch')}: {result['deselected']} "
+                    f"patient(s) un-ticked by {_staff_name()}")
+    return jsonify(result), (400 if result.get("error") else 200)
+
+
+@app.route("/api/fundsms/send", methods=["POST"])
+@staff_only
+def fundsms_send():
+    """Send the reviewed health-fund list. The agent's own gate (off = dry run),
+    the list fingerprint, the cap, the pilot and the crash journal all apply."""
+    from hub import fundsms
+    data = request.get_json(silent=True) or {}
+    result = fundsms.send(_integrations(), data.get("touch", ""), data.get("hash", ""),
+                          data.get("limit"), data.get("filters"))
+    if result.get("sent"):
+        logger.info(f"HEALTH-FUND SEND by {_staff_name()}: {data.get('touch')} -> "
+                    f"{result.get('sent')} sent, {result.get('failed', 0)} failed")
+    return jsonify(result), (400 if result.get("error") else 200)
+
+
+@app.route("/api/contactlog/search", methods=["POST"])
+@staff_only
+def contactlog_search():
+    """Who got what: find a patient by name. POST so the name never sits in a URL
+    or a log line; nothing about the patient is logged; read-only."""
+    from hub import contactlog
+    data = request.get_json(silent=True) or {}
+    return _no_store(jsonify(contactlog.search(_integrations(), data.get("q", ""))))
+
+
+@app.route("/api/contactlog/timeline", methods=["POST"])
+@staff_only
+def contactlog_timeline():
+    """Who got what: every text and email one patient got, newest first. Read-only."""
+    from hub import contactlog
+    data = request.get_json(silent=True) or {}
+    return _no_store(jsonify(contactlog.timeline(_integrations(), data.get("pid"))))
+
+
+@app.route("/api/recall/success")
+@staff_only
+def recall_success():
+    """How many texted patients went on to book (optionally ?months=N)."""
+    from hub import recall
+    return jsonify(recall.success(_integrations(), request.args.get("months")))
+
+
+@app.route("/api/recall/history")
+@staff_only
+def recall_history():
+    """What's been sent — by month and by patient (the dedup log, visible)."""
+    from hub import recall
+    return jsonify(recall.history(_integrations()))
+
+
+@app.route("/recall-chase-sheet")
+@staff_only
+def recall_chase_sheet():
+    """Serve the phone recall list (optionally ?month=YYYY-MM). PHI —
+    practice network only, like the rest of the Hub."""
+    from hub import recall
+    path = recall.chase_sheet_file(_integrations(), request.args.get("month", ""))
+    if path is None:
+        return ("That phone list hasn't been made yet — press "
+                "\"Make the list\" first.", 404)
+    return send_from_directory(path.parent, path.name)
+
+
+@app.route("/api/recall/chasesheet", methods=["POST"])
+@staff_only
+def recall_chase_refresh():
+    """Regenerate the phone recall list, by month when given (read-only
+    against Optomate; writes a local file). Slow (~1 min) — the UI says so."""
+    from hub import recall
+    data = request.get_json(silent=True) or {}
+    result = recall.refresh_chase_sheet(_integrations(), data.get("month", ""))
+    if result.get("ok"):
+        logger.info(f"Phone recall list ({data.get('month') or 'rolling'}) "
+                    f"regenerated by {_staff_name()}: "
+                    f"{result.get('patients')} patients")
+    status = 400 if result.get("error") else 200
+    return jsonify(result), status
+
+
+@app.route("/recall-preview/<month>/<touch>")
+@staff_only
+def recall_preview_file(month, touch):
+    """Serve the generated recall patient list (PHI — practice network only, same
+    as the rest of the Hub). Path is rebuilt from a validated month+touch, never
+    from anything the caller supplies."""
+    from hub import recall
+    path = recall.preview_file(_integrations(), month, touch)
+    if path is None:
+        return ("That preview hasn't been made yet — press "
+                "\"Show me who would get a text\" first.", 404)
+    return send_from_directory(path.parent, path.name)
+
+
+# --- Check-in (iPad registration form) ---------------------------------------
+# Routes only; the logic is hub/checkin.py. Patient details pass through these
+# responses to staff screens and the iPad, never into hub.log: nothing below
+# logs a request body, and names travel in POST bodies, never in a URL.
+
 
 
 # --- Work queue ("To do" + "Waiting on Mark", 5 Nov 2026) --------------------------
