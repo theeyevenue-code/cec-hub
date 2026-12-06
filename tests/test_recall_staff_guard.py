@@ -39,6 +39,7 @@ GUARDED = [
     ("GET", "/api/credits", None),
     ("POST", "/api/credits", {"action": "add", "text": "x"}),
     ("POST", "/api/stock/approve", {"filename": "x.csv"}),
+    ("POST", "/api/lenses/upload", {}),            # replaces a lens price list
 ]
 
 

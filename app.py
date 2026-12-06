@@ -1650,6 +1650,7 @@ def lenses_jobs():
 
 
 @app.route("/api/lenses/upload", methods=["POST"])
+@staff_only
 def lenses_upload():
     file = request.files.get("file")
     if file is None or not file.filename:
