@@ -194,62 +194,9 @@ def sop_search():
     return jsonify({"results": sop_parser.search_sops(SOPS_DIR, query)})
 
 
-# --- Reviews / Stock ------------------------------------------------------
-
-@app.route("/api/reviews/status")
-def reviews_status():
-    return jsonify(integrations.reviews_status(_integrations()))
-
-
-@app.route("/api/invoices/status")
-def invoices_status():
-    return jsonify(integrations.invoice_status(_integrations()))
-
-
-@app.route("/api/revenue/status")
-def revenue_status():
-    return jsonify(integrations.revenue_status(_integrations()))
-
-
-@app.route("/api/letters/status")
-def letters_status():
-    return jsonify(integrations.letters_status(_integrations()))
-
-
-@app.route("/api/tasks", methods=["GET", "POST"])
-def tasks():
-    from hub import lists
-    if request.method == "POST":
-        body = request.get_json(silent=True) or {}
-        ok, err = lists.tasks_mutate(str(body.get("action") or ""), body, _staff_name())
-        if not ok:
-            return jsonify({"error": err}), 400
-    return jsonify({"tasks": lists.tasks_list()})
-
-
-@app.route("/api/credits", methods=["GET", "POST"])
-def credits():
-    from hub import lists
-    if request.method == "POST":
-        body = request.get_json(silent=True) or {}
-        ok, err = lists.credits_mutate(_integrations(), str(body.get("action") or ""),
-                                       body, _staff_name())
-        if not ok:
-            return jsonify({"error": err}), 400
-    return jsonify({"credits": lists.credits_list(_integrations()),
-                    "suppliers": lists.CREDIT_SUPPLIERS})
-
-
-@app.route("/api/order-check")
-def order_check():
-    from hub import ordercheck
-    order = request.args.get("order", "")
-    return jsonify(ordercheck.check(_integrations(), order))
-
-
 # --- Staff guard ------------------------------------------------------------
-# Defined above the first route that uses it (Recalls, 6 Dec 2026: patient lists and the
-# recall send were open to any device on the network).
+# Defined above the first route that uses it (6 Dec 2026: patient lists, prescriptions and
+# the recall send were open to any device on the network).
 
 def _no_store(resp):
     resp.headers["Cache-Control"] = "no-store"
@@ -305,6 +252,64 @@ def staff_only(view):
             return refused
         return view(*args, **kwargs)
     return wrapped
+
+
+# --- Reviews / Stock ------------------------------------------------------
+
+@app.route("/api/reviews/status")
+def reviews_status():
+    return jsonify(integrations.reviews_status(_integrations()))
+
+
+@app.route("/api/invoices/status")
+def invoices_status():
+    return jsonify(integrations.invoice_status(_integrations()))
+
+
+@app.route("/api/revenue/status")
+def revenue_status():
+    return jsonify(integrations.revenue_status(_integrations()))
+
+
+@app.route("/api/letters/status")
+def letters_status():
+    return jsonify(integrations.letters_status(_integrations()))
+
+
+@app.route("/api/tasks", methods=["GET", "POST"])
+@staff_only
+def tasks():
+    from hub import lists
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        ok, err = lists.tasks_mutate(str(body.get("action") or ""), body, _staff_name())
+        if not ok:
+            return jsonify({"error": err}), 400
+    return jsonify({"tasks": lists.tasks_list()})
+
+
+@app.route("/api/credits", methods=["GET", "POST"])
+@staff_only
+def credits():
+    from hub import lists
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        ok, err = lists.credits_mutate(_integrations(), str(body.get("action") or ""),
+                                       body, _staff_name())
+        if not ok:
+            return jsonify({"error": err}), 400
+    return jsonify({"credits": lists.credits_list(_integrations()),
+                    "suppliers": lists.CREDIT_SUPPLIERS})
+
+
+@app.route("/api/order-check")
+@staff_only
+def order_check():
+    from hub import ordercheck
+    order = request.args.get("order", "")
+    return jsonify(ordercheck.check(_integrations(), order))
+
+
 
 
 @app.route("/api/staff/check")
@@ -1391,6 +1396,7 @@ def stock_proposals():
 
 
 @app.route("/api/stock/approve", methods=["POST"])
+@staff_only
 def stock_approve():
     data = request.get_json(silent=True) or {}
     filename = (data.get("filename") or "").strip()
@@ -1611,6 +1617,7 @@ def lenses_check():
 
 
 @app.route("/api/lenses/jobs")
+@staff_only
 def lenses_jobs():
     """Recent Optomate spectacle jobs (from the agent's lens-jobs.jsonl),
     each checked against the loaded price files."""

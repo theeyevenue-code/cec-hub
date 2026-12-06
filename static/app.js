@@ -894,6 +894,7 @@ async function postJSON(url, body) {
 }
 
 async function renderTodo() {
+    if (!(await staffUnlocked(renderTodo, "To-do list"))) return;
     view.innerHTML = `<div class="loading-panel">Getting the list…</div>`;
     let data;
     try {
@@ -978,6 +979,7 @@ const PANEL_TABS = [
 ];
 
 async function renderPanel() {
+    if (!(await staffUnlocked(renderPanel, "To do"))) return;
     view.innerHTML = `<div class="p-wrap">
         <div class="p-head">
             <div class="p-tabs">${PANEL_TABS.map((t) =>
@@ -1166,6 +1168,7 @@ async function panelCheck(body) {
 /* --- Credits watch-list ------------------------------------------------------------ */
 
 async function renderCredits() {
+    if (!(await staffUnlocked(renderCredits, "Credits"))) return;
     view.innerHTML = `<div class="loading-panel">Getting the credits list…</div>`;
     let data;
     try {
@@ -1271,6 +1274,7 @@ async function renderCredits() {
 /* --- Stock ---------------------------------------------------------------------- */
 
 async function renderStock() {
+    if (!(await staffUnlocked(renderStock, "Stock Orders"))) return;
     view.innerHTML = `<div class="loading-panel">Getting the stock proposals…</div>`;
     let data;
     try {
@@ -2104,8 +2108,8 @@ function recallMonthOptions(selected) {
     return opts.join("");
 }
 
-/* Recalls and Health fund texts list patients, so a computer other than the server unlocks
-   once with the staff code, like Check-in (6 Dec 2026). True = carry on rendering. */
+/* Pages that list patients, prescriptions or jobs, or change lists: a computer other than the
+   server unlocks once with the staff code, like Check-in (6 Dec 2026). True = carry on rendering. */
 async function staffUnlocked(after, title) {
     const r = await ciCall("/api/staff/check");
     if (ciLocked(r)) { ciUnlockPanel(r.data, after, title); return false; }

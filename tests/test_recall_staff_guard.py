@@ -30,6 +30,15 @@ GUARDED = [
     ("GET", "/api/medicare", None),
     ("POST", "/api/medicare/mark", {"key": "k", "status": "resubmitted"}),
     ("POST", "/api/medicare/tick", {"lines": []}),
+    # Lens jobs (prescriptions), order check (job data), to-do and credits lists (free text
+    # can name patients) and stock approval (changes a file)
+    ("GET", "/api/lenses/jobs", None),
+    ("GET", "/api/order-check?order=12345", None),
+    ("GET", "/api/tasks", None),
+    ("POST", "/api/tasks", {"action": "add", "text": "x"}),
+    ("GET", "/api/credits", None),
+    ("POST", "/api/credits", {"action": "add", "text": "x"}),
+    ("POST", "/api/stock/approve", {"filename": "x.csv"}),
 ]
 
 
@@ -38,6 +47,8 @@ def client(tmp_path, monkeypatch):
     cfg = tmp_path / "integrations.json"
     cfg.write_text(json.dumps({"checkin": {"staff_code": "test-code-9"}}), encoding="utf-8")
     monkeypatch.setenv("CEC_HUB_INTEGRATIONS", str(cfg))
+    from hub import lists
+    monkeypatch.setattr(lists, "HUB_DATA", tmp_path)        # to-do writes never touch data\
     import app as app_module
     importlib.reload(app_module)
     app_module.app.config["TESTING"] = True
@@ -87,3 +98,5 @@ def test_recalls_pages_ask_for_the_staff_code_first():
     assert 'staffUnlocked(renderRecalls, "Recalls")' in js
     assert 'staffUnlocked(renderHealthFund, "Health fund texts")' in js
     assert 'ciUnlockPanel(r.data, renderMedicare, "Medicare")' in js
+    for page in ("renderTodo", "renderPanel", "renderCredits", "renderStock"):
+        assert f"staffUnlocked({page}," in js
