@@ -26,6 +26,10 @@ GUARDED = [
     ("POST", "/api/fundsms/send", {"touch": "HF1", "hash": "x"}),
     ("POST", "/api/contactlog/search", {"q": "Smith"}),
     ("POST", "/api/contactlog/timeline", {"pid": 1}),
+    # Medicare worklist: given name + surname initial and claim status, plus Karen's ticks
+    ("GET", "/api/medicare", None),
+    ("POST", "/api/medicare/mark", {"key": "k", "status": "resubmitted"}),
+    ("POST", "/api/medicare/tick", {"lines": []}),
 ]
 
 
@@ -82,3 +86,4 @@ def test_recalls_pages_ask_for_the_staff_code_first():
     js = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text(encoding="utf-8")
     assert 'staffUnlocked(renderRecalls, "Recalls")' in js
     assert 'staffUnlocked(renderHealthFund, "Health fund texts")' in js
+    assert 'ciUnlockPanel(r.data, renderMedicare, "Medicare")' in js

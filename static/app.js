@@ -3713,7 +3713,11 @@ async function renderMedicare() {
     }
     let d;
     try {
-        d = await getJSON("/api/medicare");
+        // patient names: another computer types the staff code once (6 Dec 2026)
+        const r = await ciCall("/api/medicare");
+        if (ciLocked(r)) { ciUnlockPanel(r.data, renderMedicare, "Medicare"); return; }
+        if (r.status !== 200) throw new Error(r.data.error || "Something went wrong.");
+        d = r.data;
     } catch (e) {
         view.innerHTML = errorPanel(e.message);
         return;

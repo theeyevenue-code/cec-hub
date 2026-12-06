@@ -1332,6 +1332,7 @@ def _medicare_fixture() -> bool:
 
 
 @app.route("/api/medicare")
+@staff_only
 def medicare_list():
     """Rejected / short-paid Medicare items, read live from Optomate by the agent.
     Given name + surname initial only; served no-store; nothing about a patient
@@ -1344,6 +1345,7 @@ def medicare_list():
 
 
 @app.route("/api/medicare/mark", methods=["POST"])
+@staff_only
 def medicare_mark():
     """Tick one item: resubmitted, written_off, or open (undo).
     Mark only, with his 4-digit PIN: accepted_10913 / accepted_10914 / accepted_10915 /
@@ -1363,6 +1365,7 @@ def medicare_mark():
 
 
 @app.route("/api/medicare/tick", methods=["POST"])
+@staff_only
 def medicare_tick():
     """Karen's tick (Option C, Mark 13 Oct 2026): one line or a whole batch, each with the
     item she used. Body {lines: [{key, to}]}. No PIN; the agent logs suggested vs used."""
