@@ -4922,15 +4922,16 @@ async function renderStocktake(sid) {
 
 /* --- Frame has no tag (#/notag) ------------------------------------------------------------
    Mark, 7 Dec 2026: "Sure build A". Staff type what is on the temple arm, pick the frame from a live
-   list of Optomate records and press "Add to print list". Look-alike records (same model, colour and
-   size) are ONE row; the server picks the record. Nothing here changes Optomate: the page saves a small
+   list of Optomate records and press "Add to print list". Only records that are surely the same frame
+   (same brand, model, colour code and words, size and price) share a row (Fable review 7 Dec 2026);
+   discontinued records show greyed. The count page's No-label entries show in the print list too. Nothing here changes Optomate: the page saves a small
    file the frame-invoices job reads every 15 minutes (test mode until Mark turns the labels on). */
 
-const NT = { rows: [], list: [], open: new Set(), shown: 40 };
+const NT = { rows: [], list: [], open: new Set(), shown: 40, timer: null };
 
 function ntWords(q) { return q.toUpperCase().split(/\s+/).map((w) => w.replace(/[^A-Z0-9.\-]/g, "")).filter(Boolean); }
 
-function ntHay(r) { return [r.br, r.s, r.m, r.c, r.cd, r.z, r.d, (r.bs || []).join(" ")].join(" ").toUpperCase(); }
+function ntHay(r) { return [r.br, r.s, r.m, r.cc, r.cd, r.z, r.d, (r.bs || []).join(" ")].join(" ").toUpperCase(); }
 
 /* highlight every typed word inside one field (escaped first, so nothing typed becomes HTML) */
 function ntHl(text, words) {
@@ -4940,10 +4941,7 @@ function ntHl(text, words) {
     return t.split(re).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join("");
 }
 
-function ntMoney(r) {
-    if (r.p == null) return "";
-    return r.pmax && r.pmax !== r.p ? `$${Number(r.p).toFixed(0)}-${Number(r.pmax).toFixed(0)}` : stMoney(r.p);
-}
+function ntMoney(r) { return r.p == null ? "" : stMoney(r.p); }
 
 function ntMatches(q) {
     const words = ntWords(q);
@@ -4969,10 +4967,11 @@ function ntRowsHTML(q) {
             : `<input class="st-input nt-qty" type="number" min="1" max="20" value="1" aria-label="How many">
                <button class="btn nt-add" data-b="${esc(r.b)}">Add to print list</button>`;
         const many = (r.bs || []).length > 1 ? `<br><span class="st-bc">${r.bs.length} records look the same</span>` : "";
-        return `<tr data-key="${esc(r.key)}">
-            <td><b>${ntHl(r.br || r.s, words)}</b>${r.k === "s" ? ` <span class="chip st-chip-note">Sunglass</span>` : ""}</td>
+        const old = r.old ? `<br><span class="st-bc">Discontinued</span>` : "";
+        return `<tr data-key="${esc(r.key)}"${r.old ? ` class="nt-old"` : ""}>
+            <td><b>${ntHl(r.br || r.s, words)}</b>${r.k === "s" ? ` <span class="chip st-chip-note">Sunglass</span>` : ""}${old}</td>
             <td>${ntHl(r.m || r.d, words)}</td>
-            <td>${ntHl(r.c, words)}${r.cd ? `<br><span class="st-bc">${ntHl(r.cd, words)}</span>` : ""}</td>
+            <td>${ntHl(r.cc, words)}${r.cd ? `<br><span class="st-bc">${ntHl(r.cd, words)}</span>` : ""}</td>
             <td class="st-num">${ntHl(r.z, words)}</td>
             <td class="st-num">${esc(ntMoney(r))}</td>
             <td class="st-bc">${ntHl(r.b, words)}${many}</td>
@@ -4980,8 +4979,8 @@ function ntRowsHTML(q) {
     }).join("") + more;
 }
 
-const NT_CHIP = { "Waiting": "chip-off", "Label ready": "chip-on", "Needs Mark": "chip-amber",
-    "Already done": "chip-off", "Which one is it?": "chip-amber" };
+const NT_CHIP = { "Waiting": "chip-off", "Label ready": "chip-on", "Needs Mark": "chip-amber", "New frame": "chip-amber",
+    "Already done": "chip-off", "Which one is it?": "chip-amber", "Not in Optomate any more": "chip-amber", "Expired": "chip-off" };
 
 function ntListHTML() {
     if (!NT.list.length) return `<tr><td colspan="6" class="st-empty">Nothing on the print list today.</td></tr>`;
@@ -4992,10 +4991,10 @@ function ntListHTML() {
                 `<button class="btn btn-quiet nt-this" data-id="${esc(r.id)}" data-b="${esc(c.b)}">This one: ${esc(c.b)} ${esc(c.d)} ${esc(stMoney(c.p))}</button>`).join("")}
                 <button class="btn btn-quiet nt-none" data-id="${esc(r.id)}">None of these</button></div>`;
         }
-        const canRemove = !["queued", "printed", "already", "answered"].includes(r.state);
+        const canRemove = r.can_remove !== false && !["already", "answered", "expired"].includes(r.state);
         return `<tr>
             <td>${esc(stWhen(r.t))}<br><span class="st-bc">${esc(r.by || "")}</span></td>
-            <td><b>${esc(r.what || r.barcode)}</b>${r.barcode ? `<br><span class="st-bc">${esc(r.barcode)}</span>` : ""}</td>
+            <td><b>${esc(r.what || r.barcode)}</b>${r.barcode ? `<br><span class="st-bc">${esc(r.barcode)}</span>` : ""}${r.from_count ? `<br><span class="st-bc">From the count</span>` : ""}</td>
             <td class="st-num">${esc(r.qty)}</td>
             <td><span class="chip ${NT_CHIP[r.label] || "chip-off"}">${esc(r.label)}</span></td>
             <td>${esc(r.note || "")}${extra}</td>
@@ -5006,6 +5005,7 @@ function ntListHTML() {
 async function ntLoadList() {
     const d = await getJSON("/api/notag/list");
     NT.list = d.reports || [];
+    if (d.error) { const m = document.getElementById("nt-msg"); if (m) { m.className = "status-msg error"; m.textContent = d.error; } }
     NT.open = new Set(NT.list.filter((r) => !["already", "printed", "answered"].includes(r.state)).map((r) => r.barcode).filter(Boolean));
     const el = document.getElementById("nt-list");
     if (el) el.innerHTML = ntListHTML();
@@ -5023,6 +5023,7 @@ async function renderNoTag() {
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <h1 class="page-title">Frame has no tag</h1>
         <p class="page-sub">Find the frame, press Add to print list. An email tells you when the label is ready.</p>
+        <div id="nt-who" class="ja-banner" hidden>Pick your name at the top first.</div>
         <div id="nt-mode" class="ja-banner ja-banner-test" hidden>Test mode: labels are not queued yet. Your list is still saved.</div>
         <div class="card">
             <label class="nt-findlabel" for="nt-q">Type what is on the arm (model, colour, size)</label>
@@ -5035,10 +5036,10 @@ async function renderNoTag() {
             <div class="status-msg" id="nt-msg"></div>
             <p><button class="st-linkbtn nt-big" id="nt-notlisted">It's not in the list</button></p>
             <div id="nt-form" class="st-ulform nt-form" hidden>
-                <label>Brand<input id="nt-brand" class="st-input" maxlength="40"></label>
-                <label>Model<input id="nt-model" class="st-input" maxlength="40"></label>
-                <label>Colour<input id="nt-colour" class="st-input" maxlength="40"></label>
-                <label>Size<input id="nt-size" class="st-input" maxlength="20" placeholder="52-18"></label>
+                <label>Brand<input id="nt-brand" class="st-input" maxlength="40" required></label>
+                <label>Model<input id="nt-model" class="st-input" maxlength="40" required></label>
+                <label>Colour<input id="nt-colour" class="st-input" maxlength="40" required></label>
+                <label>Size<input id="nt-size" class="st-input" maxlength="20" placeholder="52-18" required></label>
                 <label>How many<input id="nt-tqty" class="st-input" type="number" min="1" max="20" value="1"></label>
                 <button class="btn" id="nt-send">Send</button>
             </div>
@@ -5050,6 +5051,9 @@ async function renderNoTag() {
     const q = document.getElementById("nt-q");
     const msg = document.getElementById("nt-msg");
     const say = (text, ok) => { msg.className = "status-msg " + (ok ? "ok" : "error"); msg.textContent = text; };
+    // every change needs a name (never saved as "someone"): the same prompt as the other pages
+    const named = () => { if (getStaff()) return true; alert("Pick your name at the top first."); return false; };
+    document.getElementById("nt-who").hidden = !!getStaff();
     const loadFrames = async () => {
         try {
             const d = await getJSON("/api/notag/frames");
@@ -5069,7 +5073,7 @@ async function renderNoTag() {
     });
     document.getElementById("nt-rows").addEventListener("click", async (e) => {
         const b = e.target.closest("button.nt-add");
-        if (!b) return;
+        if (!b || !named()) return;
         const qty = b.parentElement.querySelector(".nt-qty").value;
         b.disabled = true;
         try {
@@ -5085,7 +5089,11 @@ async function renderNoTag() {
         if (!f.hidden) document.getElementById("nt-brand").focus();
     });
     document.getElementById("nt-send").addEventListener("click", async () => {
+        if (!named()) return;
         const val = (id) => document.getElementById(id).value;
+        const gaps = [["nt-brand", "brand"], ["nt-model", "model"], ["nt-colour", "colour"], ["nt-size", "size"]]
+            .filter(([id]) => !val(id).trim()).map(([, w]) => w);
+        if (gaps.length) { say("Type all four as printed on the arm. Missing: " + gaps.join(", ") + ".", false); return; }
         try {
             await postJSON("/api/notag/typed", { brand: val("nt-brand"), model: val("nt-model"), colour: val("nt-colour"),
                 size: val("nt-size"), qty: val("nt-tqty") });
@@ -5097,7 +5105,7 @@ async function renderNoTag() {
     });
     document.getElementById("nt-list").addEventListener("click", async (e) => {
         const b = e.target.closest("button");
-        if (!b) return;
+        if (!b || !named()) return;
         try {
             if (b.classList.contains("nt-remove")) {
                 if (!confirm("Remove this frame from the print list?")) return;
@@ -5113,6 +5121,12 @@ async function renderNoTag() {
     });
     try { await ntLoadList(); } catch (e) { document.getElementById("nt-list").innerHTML = `<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
     await loadFrames();
+    // the states change every 15 minutes: reload the print list every minute while this page is open
+    clearInterval(NT.timer);
+    NT.timer = setInterval(() => {
+        if (!document.getElementById("nt-list")) { clearInterval(NT.timer); return; }
+        ntLoadList().catch(() => {});
+    }, 60000);
     q.focus();
 }
 

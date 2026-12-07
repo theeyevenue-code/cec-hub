@@ -1483,11 +1483,11 @@ def notag_action(action):
     if action == "add":
         return _nt_reply(notag.add_pick(data.get("barcode"), data.get("qty"), by, _st_cat()))
     if action == "answer":
-        return _nt_reply(notag.add_pick(data.get("barcode"), 1, by, _st_cat(), answers=str(data.get("id") or "")))
+        return _nt_reply(notag.add_pick(data.get("barcode"), None, by, _st_cat(), answers=str(data.get("id") or "")))
     if action == "typed":
         return _nt_reply(notag.add_typed(data, by))
     if action == "remove":
-        return _nt_reply(notag.remove(str(data.get("id") or ""), by))
+        return _nt_reply(notag.remove(str(data.get("id") or ""), by, _integrations()))
     if action == "none":
         return _nt_reply(notag.none_of(str(data.get("id") or ""), by))
     if action == "refresh":
