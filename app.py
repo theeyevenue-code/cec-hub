@@ -1450,6 +1450,52 @@ def stocktake_refresh():
                         "loaded": cat.get("loaded"), "error": cat.get("error")}))
 
 
+# --- Frame has no tag (Mark 7 Dec 2026, "Sure build A") ----------------------------
+# Staff pick the frame from the cached Optomate list (the count page's catalogue) and add it to the
+# print list. This page writes ONLY data/frame-no-tag/reports.json; the agent's frame-invoices job
+# reads it and queues the label (test mode until Mark's "turn on live writes for no-tag labels").
+# Every reply is no-store: the page carries its own JS and the states change every 15 minutes.
+
+def _nt_reply(out, ok_key="ok"):
+    status = 200 if (out.get(ok_key) or "rows" in out or "reports" in out) else 400
+    resp = make_response(jsonify(out), status)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/api/notag/frames")
+def notag_frames():
+    from hub import notag
+    return _nt_reply(notag.frame_rows(_st_cat()))
+
+
+@app.route("/api/notag/list")
+def notag_list():
+    from hub import notag
+    return _nt_reply(notag.list_view(_integrations()))
+
+
+@app.route("/api/notag/<action>", methods=["POST"])
+def notag_action(action):
+    from hub import notag
+    data = request.get_json(silent=True) or {}
+    by = request.cookies.get("hub_staff")
+    if action == "add":
+        return _nt_reply(notag.add_pick(data.get("barcode"), data.get("qty"), by, _st_cat()))
+    if action == "answer":
+        return _nt_reply(notag.add_pick(data.get("barcode"), None, by, _st_cat(), answers=str(data.get("id") or "")))
+    if action == "typed":
+        return _nt_reply(notag.add_typed(data, by))
+    if action == "remove":
+        return _nt_reply(notag.remove(str(data.get("id") or ""), by, _integrations()))
+    if action == "none":
+        return _nt_reply(notag.none_of(str(data.get("id") or ""), by))
+    if action == "refresh":
+        cat = _st_cat(force=True)
+        return _nt_reply({"ok": not cat.get("error"), "frames": len(cat["frames"]), "error": cat.get("error")})
+    return _nt_reply({"error": "Unknown action."})
+
+
 # --- Scanner card (read live from the Second Brain clone) -------------------
 
 @app.route("/api/scanner-card")

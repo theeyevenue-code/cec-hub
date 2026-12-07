@@ -23,6 +23,14 @@
       "link": "#/stocktake"
     },
     {
+      "id": "notag",
+      "icon": "+",
+      "name": "Frame has no tag",
+      "description": "Find the frame, add it to the print list. An email says when the label is ready",
+      "link": "#/notag",
+      "after": "stocktake"
+    },
+    {
       "id": "workqueue",
       "icon": "✓",
       "name": "To do",

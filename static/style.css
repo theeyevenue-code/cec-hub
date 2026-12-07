@@ -2205,6 +2205,20 @@ body.lens-mono main { background: #fafafa; }
     .st-ulform { grid-template-columns: 1fr 1fr; }
     .st-table th:nth-child(6), .st-table td:nth-child(6) { display: none; }
 }
+/* --- Frame has no tag (#/notag) -------------------------------------------------------
+   Desktop first. The search box is the biggest thing; matches highlighted (yellow = what you typed);
+   green chip = label ready, amber = needs a person, grey = waiting / done. */
+.nt-findlabel { display: block; font-size: 19px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.nt-table { font-size: 18px; }
+.nt-table mark { background: #fff1a8; color: inherit; padding: 0 1px; border-radius: 3px; }
+.nt-act { white-space: nowrap; text-align: right; }
+.nt-act .btn { min-height: 44px; font-size: 17px; padding: 6px 14px; }
+.nt-qty { width: 70px; min-height: 44px; padding: 6px 8px; margin-right: 6px; display: inline-block; }
+.nt-big { font-size: 19px; font-weight: 600; }
+.nt-form { grid-template-columns: 1.5fr 2fr 1.5fr 1fr 0.9fr auto; }
+.nt-form[hidden] { display: none; }
+.nt-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.nt-pick .btn { min-height: 44px; font-size: 17px; padding: 6px 14px; }
 /* --- Jobs arrived (#/jobs-arrived) ------------------------------------------------ */
 /* Readability standard: answer first and biggest, body 17px+, one colour one meaning:
    green = will be / was marked, grey = already in (skipped), red = problem, amber = test. */
@@ -2495,4 +2509,5 @@ body.print-wide main { max-width: 1760px; }
               12px -12px 0 -1px #fff, 12px -12px 0 0 rgba(22,32,42,.12);
 }
 @media (prefers-reduced-motion: reduce) { .pr-pick::after { transition: none; } }
-
+.nt-table tr.nt-old td { color: #8a8f98; }
+.nt-table tr.nt-old td b { font-weight: 500; }
