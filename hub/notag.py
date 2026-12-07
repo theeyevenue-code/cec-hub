@@ -290,7 +290,7 @@ def open_barcodes(cfg: dict) -> set:
 
 def _what(cat_row: dict) -> str:
     return " ".join(x for x in (cat_row.get("br") or cat_row.get("s"), cat_row.get("m") or cat_row.get("d"),
-                                cat_row.get("c"), cat_row.get("z")) if x)
+                                cat_row.get("cc"), cat_row.get("z")) if x)
 
 
 def _prune(d: dict) -> None:
