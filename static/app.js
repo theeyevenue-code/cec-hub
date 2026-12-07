@@ -82,6 +82,7 @@ const routes = [
     { re: /^#\/picklens$/, fn: renderPickLens },           // hidden: static/picklens.js, no tile yet (Mark, 8 Nov 2026)
     { re: /^#\/stocktake$/, fn: renderStocktakeList },
     { re: /^#\/stocktake\/(\d{8}-\d{4}-[0-9a-f]{4})$/, fn: (m) => renderStocktake(m[1]) },
+    { re: /^#\/notag$/, fn: renderNoTag },                  // Frame has no tag (Mark 7 Dec 2026)
     { re: /^#\/jobs-arrived$/, fn: renderJobsArrived },
     { re: /^#\/scanner$/, fn: renderScanner },
     { re: /^#\/scanner-settings$/, fn: renderScanner },   // old link, same page
@@ -4637,7 +4638,8 @@ async function renderStocktakeList() {
     view.innerHTML = `
         <a class="btn btn-quiet btn-back" href="#/">← Home</a>
         <h1 class="page-title">Stocktake</h1>
-        <p class="page-sub">Scan every frame on the shelves. Counting only — Optomate is not changed.</p>
+        <p class="page-sub">Scan every frame on the shelves. Counting only — Optomate is not changed.
+            A frame with no tag: <a href="#/notag">Frame has no tag</a>.</p>
         <div class="card">
             <h2>Start a count</h2>
             <div class="st-new">
@@ -4916,6 +4918,202 @@ async function renderStocktake(sid) {
             `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
     } catch (e) { /* the list is a convenience only */ }
     stFocus();
+}
+
+/* --- Frame has no tag (#/notag) ------------------------------------------------------------
+   Mark, 7 Dec 2026: "Sure build A". Staff type what is on the temple arm, pick the frame from a live
+   list of Optomate records and press "Add to print list". Look-alike records (same model, colour and
+   size) are ONE row; the server picks the record. Nothing here changes Optomate: the page saves a small
+   file the frame-invoices job reads every 15 minutes (test mode until Mark turns the labels on). */
+
+const NT = { rows: [], list: [], open: new Set(), shown: 40 };
+
+function ntWords(q) { return q.toUpperCase().split(/\s+/).map((w) => w.replace(/[^A-Z0-9.\-]/g, "")).filter(Boolean); }
+
+function ntHay(r) { return [r.br, r.s, r.m, r.c, r.cd, r.z, r.d, (r.bs || []).join(" ")].join(" ").toUpperCase(); }
+
+/* highlight every typed word inside one field (escaped first, so nothing typed becomes HTML) */
+function ntHl(text, words) {
+    const t = String(text == null ? "" : text);
+    if (!words.length || !t) return esc(t);
+    const re = new RegExp("(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    return t.split(re).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join("");
+}
+
+function ntMoney(r) {
+    if (r.p == null) return "";
+    return r.pmax && r.pmax !== r.p ? `$${Number(r.p).toFixed(0)}-${Number(r.pmax).toFixed(0)}` : stMoney(r.p);
+}
+
+function ntMatches(q) {
+    const words = ntWords(q);
+    if (!words.length) return { words, rows: [] };
+    const out = [];
+    for (const r of NT.rows) {
+        if (!r._h) r._h = ntHay(r);
+        if (words.every((w) => r._h.includes(w))) out.push(r);
+    }
+    return { words, rows: out };
+}
+
+function ntRowsHTML(q) {
+    const { words, rows } = ntMatches(q);
+    if (!words.length) return `<tr><td colspan="7" class="st-empty">Type what is printed on the arm: model, colour, size.</td></tr>`;
+    if (!rows.length) return `<tr><td colspan="7" class="st-empty">No frame matches. Try fewer words, or press "It's not in the list".</td></tr>`;
+    const more = rows.length > NT.shown ? `<tr><td colspan="7" class="st-empty">${rows.length - NT.shown} more - type another word to narrow it.</td></tr>` : "";
+    return rows.slice(0, NT.shown).map((r) => {
+        const waiting = (r.w || 0) > 0;
+        const listed = (r.bs || []).some((b) => NT.open.has(b));
+        const btn = waiting ? `<span class="chip chip-off">Label already waiting</span>`
+            : listed ? `<span class="chip chip-on">On the print list</span>`
+            : `<input class="st-input nt-qty" type="number" min="1" max="20" value="1" aria-label="How many">
+               <button class="btn nt-add" data-b="${esc(r.b)}">Add to print list</button>`;
+        const many = (r.bs || []).length > 1 ? `<br><span class="st-bc">${r.bs.length} records look the same</span>` : "";
+        return `<tr data-key="${esc(r.key)}">
+            <td><b>${ntHl(r.br || r.s, words)}</b>${r.k === "s" ? ` <span class="chip st-chip-note">Sunglass</span>` : ""}</td>
+            <td>${ntHl(r.m || r.d, words)}</td>
+            <td>${ntHl(r.c, words)}${r.cd ? `<br><span class="st-bc">${ntHl(r.cd, words)}</span>` : ""}</td>
+            <td class="st-num">${ntHl(r.z, words)}</td>
+            <td class="st-num">${esc(ntMoney(r))}</td>
+            <td class="st-bc">${ntHl(r.b, words)}${many}</td>
+            <td class="nt-act">${btn}</td></tr>`;
+    }).join("") + more;
+}
+
+const NT_CHIP = { "Waiting": "chip-off", "Label ready": "chip-on", "Needs Mark": "chip-amber",
+    "Already done": "chip-off", "Which one is it?": "chip-amber" };
+
+function ntListHTML() {
+    if (!NT.list.length) return `<tr><td colspan="6" class="st-empty">Nothing on the print list today.</td></tr>`;
+    return NT.list.map((r) => {
+        let extra = "";
+        if (r.state === "check") {
+            extra = `<div class="nt-pick">${(r.candidates || []).map((c) =>
+                `<button class="btn btn-quiet nt-this" data-id="${esc(r.id)}" data-b="${esc(c.b)}">This one: ${esc(c.b)} ${esc(c.d)} ${esc(stMoney(c.p))}</button>`).join("")}
+                <button class="btn btn-quiet nt-none" data-id="${esc(r.id)}">None of these</button></div>`;
+        }
+        const canRemove = !["queued", "printed", "already", "answered"].includes(r.state);
+        return `<tr>
+            <td>${esc(stWhen(r.t))}<br><span class="st-bc">${esc(r.by || "")}</span></td>
+            <td><b>${esc(r.what || r.barcode)}</b>${r.barcode ? `<br><span class="st-bc">${esc(r.barcode)}</span>` : ""}</td>
+            <td class="st-num">${esc(r.qty)}</td>
+            <td><span class="chip ${NT_CHIP[r.label] || "chip-off"}">${esc(r.label)}</span></td>
+            <td>${esc(r.note || "")}${extra}</td>
+            <td>${canRemove ? `<button class="st-linkbtn nt-remove" data-id="${esc(r.id)}">Remove</button>` : ""}</td></tr>`;
+    }).join("");
+}
+
+async function ntLoadList() {
+    const d = await getJSON("/api/notag/list");
+    NT.list = d.reports || [];
+    NT.open = new Set(NT.list.filter((r) => !["already", "printed", "answered"].includes(r.state)).map((r) => r.barcode).filter(Boolean));
+    const el = document.getElementById("nt-list");
+    if (el) el.innerHTML = ntListHTML();
+    const mode = document.getElementById("nt-mode");
+    if (mode) mode.hidden = d.mode === "live";
+}
+
+function ntDraw() {
+    const box = document.getElementById("nt-q");
+    if (box) document.getElementById("nt-rows").innerHTML = ntRowsHTML(box.value);
+}
+
+async function renderNoTag() {
+    view.innerHTML = `
+        <a class="btn btn-quiet btn-back" href="#/">← Home</a>
+        <h1 class="page-title">Frame has no tag</h1>
+        <p class="page-sub">Find the frame, press Add to print list. An email tells you when the label is ready.</p>
+        <div id="nt-mode" class="ja-banner ja-banner-test" hidden>Test mode: labels are not queued yet. Your list is still saved.</div>
+        <div class="card">
+            <label class="nt-findlabel" for="nt-q">Type what is on the arm (model, colour, size)</label>
+            <input id="nt-q" class="st-input st-scan" autocomplete="off" spellcheck="false" placeholder="e.g. jota sblk 52">
+            <div class="st-actions"><span class="st-cat" id="nt-cat">Getting the frame list…</span>
+                <button class="btn btn-quiet" id="nt-refresh">Refresh from Optomate</button></div>
+            <div class="table-scroll"><table class="st-table nt-table">
+                <thead><tr><th>Brand</th><th>Model</th><th>Colour</th><th class="st-num">Size</th><th class="st-num">Price</th><th>Barcode</th><th></th></tr></thead>
+                <tbody id="nt-rows"></tbody></table></div>
+            <div class="status-msg" id="nt-msg"></div>
+            <p><button class="st-linkbtn nt-big" id="nt-notlisted">It's not in the list</button></p>
+            <div id="nt-form" class="st-ulform nt-form" hidden>
+                <label>Brand<input id="nt-brand" class="st-input" maxlength="40"></label>
+                <label>Model<input id="nt-model" class="st-input" maxlength="40"></label>
+                <label>Colour<input id="nt-colour" class="st-input" maxlength="40"></label>
+                <label>Size<input id="nt-size" class="st-input" maxlength="20" placeholder="52-18"></label>
+                <label>How many<input id="nt-tqty" class="st-input" type="number" min="1" max="20" value="1"></label>
+                <button class="btn" id="nt-send">Send</button>
+            </div>
+        </div>
+        <div class="card"><h2>Print list today</h2>
+            <div class="table-scroll"><table class="st-table">
+                <thead><tr><th>Added</th><th>Frame</th><th class="st-num">How many</th><th>State</th><th></th><th></th></tr></thead>
+                <tbody id="nt-list"><tr><td colspan="6" class="st-empty">Loading…</td></tr></tbody></table></div></div>`;
+    const q = document.getElementById("nt-q");
+    const msg = document.getElementById("nt-msg");
+    const say = (text, ok) => { msg.className = "status-msg " + (ok ? "ok" : "error"); msg.textContent = text; };
+    const loadFrames = async () => {
+        try {
+            const d = await getJSON("/api/notag/frames");
+            NT.rows = d.rows || [];
+            document.getElementById("nt-cat").textContent = d.error && !NT.rows.length
+                ? d.error : `Optomate frame list read ${stWhen(d.loaded)} (${NT.rows.length} frames).`;
+        } catch (e) { document.getElementById("nt-cat").textContent = e.message; }
+        ntDraw();
+    };
+    q.addEventListener("input", ntDraw);
+    document.getElementById("nt-refresh").addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        document.getElementById("nt-cat").textContent = "Reading Optomate…";
+        try { await postJSON("/api/notag/refresh", {}); } catch (err) { /* the list says why */ }
+        await loadFrames();
+        e.target.disabled = false;
+    });
+    document.getElementById("nt-rows").addEventListener("click", async (e) => {
+        const b = e.target.closest("button.nt-add");
+        if (!b) return;
+        const qty = b.parentElement.querySelector(".nt-qty").value;
+        b.disabled = true;
+        try {
+            const r = await postJSON("/api/notag/add", { barcode: b.dataset.b, qty });
+            say(`Added: ${r.report.what || r.report.barcode}. On the print list below.`, true);
+            await ntLoadList();
+            ntDraw();
+        } catch (err) { say(err.message, false); b.disabled = false; }
+    });
+    document.getElementById("nt-notlisted").addEventListener("click", () => {
+        const f = document.getElementById("nt-form");
+        f.hidden = !f.hidden;
+        if (!f.hidden) document.getElementById("nt-brand").focus();
+    });
+    document.getElementById("nt-send").addEventListener("click", async () => {
+        const val = (id) => document.getElementById(id).value;
+        try {
+            await postJSON("/api/notag/typed", { brand: val("nt-brand"), model: val("nt-model"), colour: val("nt-colour"),
+                size: val("nt-size"), qty: val("nt-tqty") });
+            say("Sent. It's on the print list below.", true);
+            ["nt-model", "nt-colour", "nt-size"].forEach((id) => { document.getElementById(id).value = ""; });
+            document.getElementById("nt-tqty").value = "1";
+            await ntLoadList();
+        } catch (err) { say(err.message, false); }
+    });
+    document.getElementById("nt-list").addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        try {
+            if (b.classList.contains("nt-remove")) {
+                if (!confirm("Remove this frame from the print list?")) return;
+                await postJSON("/api/notag/remove", { id: b.dataset.id });
+            } else if (b.classList.contains("nt-this")) {
+                await postJSON("/api/notag/answer", { id: b.dataset.id, barcode: b.dataset.b });
+            } else if (b.classList.contains("nt-none")) {
+                await postJSON("/api/notag/none", { id: b.dataset.id });
+            } else return;
+            await ntLoadList();
+            ntDraw();
+        } catch (err) { say(err.message, false); }
+    });
+    try { await ntLoadList(); } catch (e) { document.getElementById("nt-list").innerHTML = `<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
+    await loadFrames();
+    q.focus();
 }
 
 /* --- Jobs arrived (scan job cards, confirm once) ------------------------------------ */

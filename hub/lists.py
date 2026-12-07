@@ -71,7 +71,9 @@ def apply_layout(tiles: list) -> list:
     hidden = set(lay["hidden"])
     pos = {tid: i for i, tid in enumerate(lay["order"])}
     keep = [t for t in tiles if t.get("id") not in hidden]
-    return sorted(keep, key=lambda t: (pos.get(t.get("id"), 999),))
+    # a new tile the saved layout doesn't know yet sits right after the tile its 'after' names
+    # (Frame has no tag next to Stocktake, 7 Dec 2026), else at the end
+    return sorted(keep, key=lambda t: (pos.get(t.get("id"), pos.get(t.get("after"), 998) + 0.5),))
 
 
 # --- to-do list (smart: due dates + recurrence + roll-forward) -----------------
