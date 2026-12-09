@@ -3935,38 +3935,67 @@ async function sgLoadSetup() {
     const box = document.getElementById("sg-guides");
     const gs = d.guides || [];
     if (!gs.length) { box.innerHTML = `<div class="ci-muted">No approved guides yet. Ask Mark.</div>`; return; }
-    // English first, then each other language in its own section (Mark 3 Nov 2026).
-    const SG_LANG_HEAD = { zh: "Chinese / 中文", ko: "Korean / 한국어" };
-    // Send rows keep their tick box; "Print" is a separate link OUTSIDE the label so it never
+    // One box per program (Mark 9 Dec 2026: "each of these types grouped and in its own little
+    // box"). The box comes from the manifest's "family", in the order a family first appears, so a
+    // new program (Atropine, MiSight ...) shows up as a new box from the manifest alone. Inside a
+    // box: one row per guide, the stage first, then the English and Chinese copies side by side.
+    // A translation shares its English guide's row ("orthok-program-zh" beside "orthok-program").
+    const SG_LANG_WORD = { en: "English", zh: "中文", ko: "한국어" };
+    const SG_STAGE_ORDER = ["Deciding", "Collecting", "General", "Instructions"];
+    const langs = [...new Set(gs.map((g) => g.language))].sort((a, b) => (a === "en" ? -1 : b === "en" ? 1 : a.localeCompare(b)));
+    const langWord = (l) => SG_LANG_WORD[l] || (gs.find((g) => g.language === l) || {}).language_name || l;
+    const stageRank = (st) => { const i = SG_STAGE_ORDER.indexOf(st); return i < 0 ? SG_STAGE_ORDER.length : i; };
+    const families = [];
+    gs.forEach((g) => {
+        const name = g.family || "Other guides";
+        let fam = families.find((f) => f.name === name);
+        if (!fam) { fam = { name, rows: [] }; families.push(fam); }
+        const key = (g.print_only ? "p:" : "s:") + (g.pair || g.id);
+        let row = fam.rows.find((r) => r.key === key);
+        if (!row) { row = { key, print_only: g.print_only, by: {}, pos: fam.rows.length }; fam.rows.push(row); }
+        row.by[g.language] = g;
+    });
+    // The row's name: the English title, else the translation's title without "(Chinese)".
+    const rowTitle = (r) => r.by.en ? r.by.en.title
+        : Object.values(r.by)[0].title.replace(/\s*\([^)]*\)$/, "");
+    const rowStage = (r) => (r.by.en || Object.values(r.by)[0]).stage;
+    // Send cells keep their tick box; "Print" is a separate link OUTSIDE the label so it never
     // toggles the box. Print-only items have no box at all (never emailed).
     const sgPrintLink = (g) => g.can_print
-        ? `<a class="btn btn-quiet sg-print" href="/api/sendguide/print/${encodeURIComponent(g.id)}" target="_blank" rel="noopener">Print</a>` : "";
-    const sgRow = (g) => g.print_only ? `
-        <div class="sg-guide-row">
-            <div class="sg-guide sg-guide-printonly${g.can_print ? "" : " sg-guide-off"}">
-                <span class="sg-guide-title">${esc(g.title)}</span>
-                <span class="sg-stage">${esc(g.stage)}</span>
-                <span class="sg-stage sg-printonly-chip">Print only</span>
-                ${g.can_print ? "" : `<span class="sg-problem">${esc(g.problem)}</span>`}
-            </div>
-            ${sgPrintLink(g)}
-        </div>` : `
-        <div class="sg-guide-row">
-            <label class="sg-guide${g.ok ? "" : " sg-guide-off"}">
-                <input type="checkbox" value="${esc(g.id)}"${g.ok ? "" : " disabled"}>
-                <span class="sg-guide-title">${esc(g.title)}</span>
-                <span class="sg-stage">${esc(g.stage)}</span>
-                ${g.ok ? "" : `<span class="sg-problem">${esc(g.problem)}</span>`}
-            </label>
-            ${sgPrintLink(g)}
+        ? `<a class="sg-print" href="/api/sendguide/print/${encodeURIComponent(g.id)}" target="_blank" rel="noopener"
+              aria-label="Print ${esc(g.title)}">Print</a>` : "";
+    const sgCell = (r, l) => {
+        const g = r.by[l];
+        if (!g) return `<div class="sg-cell sg-cell-none">No ${esc(langWord(l))}</div>`;
+        const pick = g.print_only
+            ? `<span class="sg-pick sg-pick-print${g.can_print ? "" : " sg-pick-off"}">${esc(langWord(l))}</span>`
+            : `<label class="sg-pick${g.ok ? "" : " sg-pick-off"}">
+                   <input type="checkbox" value="${esc(g.id)}"${g.ok ? "" : " disabled"} aria-label="${esc(g.title)}">
+                   <span>${esc(langWord(l))}</span>
+               </label>`;
+        return `<div class="sg-cell">${pick}${sgPrintLink(g)}</div>`;
+    };
+    const sgRow = (r) => {
+        const problems = Object.values(r.by).filter((g) => (g.print_only ? !g.can_print : !g.ok) && g.problem)
+            .map((g) => `<div class="sg-problem">${esc(langWord(g.language))}: ${esc(g.problem)}</div>`).join("");
+        return `<div class="sg-row" style="--sg-langs:${langs.length}">
+            <div class="sg-row-name">${r.print_only
+                ? `<span class="sg-row-stage">${esc(rowTitle(r))}</span>`
+                : `<span class="sg-row-stage">${esc(rowStage(r))}</span><span class="sg-row-title">${esc(rowTitle(r))}</span>`}</div>
+            ${langs.map((l) => sgCell(r, l)).join("")}
+            ${problems}
         </div>`;
-    const langs = [...new Set(gs.map((g) => g.language))].sort((a, b) => (a === "en" ? -1 : b === "en" ? 1 : a.localeCompare(b)));
-    // Translated guides follow the English order ("orthok-program-zh" sits where "orthok-program" does).
-    const enIds = gs.filter((g) => g.language === "en").map((g) => g.id);
-    const enPos = (g) => { const i = enIds.indexOf(g.id.replace(new RegExp(`-${g.language}$`), "")); return i < 0 ? enIds.length : i; };
-    box.innerHTML = langs.map((l) => `
-        ${langs.length > 1 ? `<div class="sg-lang-head">${esc(l === "en" ? "English" : (SG_LANG_HEAD[l] || gs.find((g) => g.language === l).language_name))}</div>` : ""}
-        <div class="sg-guide-list">${gs.filter((g) => g.language === l).sort((a, b) => enPos(a) - enPos(b)).map(sgRow).join("")}</div>`).join("");
+    };
+    const byStage = (a, b) => stageRank(rowStage(a)) - stageRank(rowStage(b)) || a.pos - b.pos;
+    box.innerHTML = `<div class="sg-fams">${families.map((f) => {
+        const send = f.rows.filter((r) => !r.print_only).sort(byStage);
+        const print = f.rows.filter((r) => r.print_only).sort(byStage);
+        return `<section class="sg-fam" aria-label="${esc(f.name)} guides">
+            <h3 class="sg-fam-name">${esc(f.name)}</h3>
+            ${send.map(sgRow).join("")}
+            ${print.length ? `<div class="sg-fam-sub">Print only - never emailed</div>${print.map(sgRow).join("")}` : ""}
+        </section>`;
+    }).join("")}</div>`;
     box.querySelectorAll("input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
         if (c.checked) sg.guides.add(c.value); else sg.guides.delete(c.value);
         sgNewKey();

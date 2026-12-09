@@ -230,6 +230,25 @@ def _lang_name(code: str) -> str:
     return LANG_NAMES.get(code.split("-")[0], code)
 
 
+FAMILY_RE = re.compile(r"^[^\x00-\x1f\x7f<>]{1,40}$")
+OTHER_FAMILY = "Other guides"
+
+
+def _family(g: dict) -> str:
+    """The program box this guide sits in on the page (Mark, 9 Dec 2026: "each of these types
+    grouped and in its own little box"). Display only: never used by Send or Print. A guide
+    with no family (or an unusable one) lands in "Other guides", so nothing goes missing."""
+    fam = str(g.get("family") or "").strip()
+    return fam if FAMILY_RE.match(fam) else OTHER_FAMILY
+
+
+def _pair(g: dict) -> str:
+    """Which row a guide shares with its translations: the id without its language
+    suffix ("orthok-program-zh" sits beside "orthok-program")."""
+    gid, lang = g["id"], str(g.get("language") or "")
+    return gid[: -len(lang) - 1] if lang and lang != "en" and gid.endswith("-" + lang) else gid
+
+
 def guides_for_page(cfg: dict) -> list[dict]:
     out = []
     for g in load_manifest(cfg):
@@ -244,6 +263,7 @@ def guides_for_page(cfg: dict) -> list[dict]:
         out.append({"id": g["id"], "title": g["title"], "version": g.get("version") or "",
                     "stage": str(g.get("stage") or "").title(), "language": g["language"],
                     "language_name": _lang_name(g["language"]),
+                    "family": _family(g), "pair": _pair(g),
                     "print_only": cls == "print", "can_send": can_send, "can_print": can_print,
                     "ok": can_send, "problem": problem})
     return out

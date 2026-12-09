@@ -832,3 +832,28 @@ def test_day_list_leaves_out_jennifer_cheas_appointments(monkeypatch):
     monkeypatch.setattr(sendguide.checkin, "run_engine", lambda cfg, *a, **k: {"appointments": appts})
     rows = sendguide.today({})["appointments"]
     assert [r["patient_id"] for r in rows] == [1, 4, 5]
+
+
+# --- program boxes on the page (Mark 9 Dec 2026) --------------------------------
+
+def test_every_shipped_guide_names_its_program_box():
+    shipped = _shipped_guides()
+    for g in shipped:
+        assert str(g.get("family") or "").strip(), g["id"]
+    assert {g["family"] for g in shipped} >= {"Ortho-K", "MiyoSmart iQ", "Myopia control", "Scleral lenses", "Dry eye"}
+
+
+def test_family_and_pair_reach_the_page(world):
+    m = json.loads(open(sendguide.manifest_path(world["cfg"]), encoding="utf-8").read())
+    m["guides"][0]["family"] = "Ortho-K"
+    m["guides"].append(dict(m["guides"][0], id="guide-a-zh", title="Test Guide A (Chinese)", language="zh"))
+    m["guides"][1]["family"] = "<b>"                           # unusable: falls back, never dropped
+    sendguide.manifest_path(world["cfg"]).write_text(json.dumps(m), encoding="utf-8")
+    page = {g["id"]: g for g in sendguide.guides_for_page(world["cfg"])}
+    assert page["guide-a"]["family"] == page["guide-a-zh"]["family"] == "Ortho-K"
+    assert page["guide-a"]["pair"] == page["guide-a-zh"]["pair"] == "guide-a"
+    assert page["guide-b"]["family"] == sendguide.OTHER_FAMILY  # unusable name and no name alike
+    assert page["pack"]["family"] == sendguide.OTHER_FAMILY
+    # Display only: the family never changes what can be sent.
+    _, r = sendguide.review(world["cfg"], {"patient_id": 1001, "guide_ids": ["guide-a", "guide-a-zh"]})
+    assert r["can_send"]
