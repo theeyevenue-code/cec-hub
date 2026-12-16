@@ -857,3 +857,25 @@ def test_family_and_pair_reach_the_page(world):
     # Display only: the family never changes what can be sent.
     _, r = sendguide.review(world["cfg"], {"patient_id": 1001, "guide_ids": ["guide-a", "guide-a-zh"]})
     assert r["can_send"]
+
+
+def test_add_puts_a_new_approved_guide_on_the_list(world, tmp_path):
+    from hub import guide_manifest
+    new = tmp_path / "CEC-Test-Guide-New.pdf"
+    new.write_bytes(PDF_A + b" new")
+    kw = dict(title="New Guide", family="Dry eye", stage="GENERAL", classification="care", version="Dec 2026")
+    entry = guide_manifest.add(world["cfg"], "guide-new", new, approval="Mark approved (test)", **kw)
+    assert entry["sha256"] == hashlib.sha256(PDF_A + b" new").hexdigest()
+    page = {g["id"]: g for g in sendguide.guides_for_page(world["cfg"])}
+    assert page["guide-new"]["ok"] and page["guide-new"]["family"] == "Dry eye"
+    assert page["guide-a"]["ok"]                              # nothing else touched
+    before = sendguide.manifest_path(world["cfg"]).read_text(encoding="utf-8")
+    other = tmp_path / "CEC-Test-Guide-Other.pdf"
+    other.write_bytes(PDF_A)
+    for gid, pdf, appr, extra in (("guide-new", other, "Mark approved", {}),        # id already there
+                                  ("guide-x", new, "Mark approved", {}),            # file name already used
+                                  ("guide-x", other, " ", {}),                      # no approval
+                                  ("guide-x", other, "Mark approved", {"classification": "marketing"})):
+        with pytest.raises(SystemExit):
+            guide_manifest.add(world["cfg"], gid, pdf, approval=appr, **{**kw, **extra})
+    assert sendguide.manifest_path(world["cfg"]).read_text(encoding="utf-8") == before
