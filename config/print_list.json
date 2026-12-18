@@ -15,7 +15,8 @@
     ]},
     {"name": "Staff sheets", "items": [
       {"id": "supplier-contacts", "name": "Supplier contacts", "sides": "double", "match": "SUPPLIER CONTACTS", "drive_id": "1ubvbi8wm43ApprIhHoXiEgMMjodVzwxF"},
-      {"id": "zeiss-talking-points", "name": "ZEISS talking points", "sides": "one", "match": "TALKING POINTS - ZEISS", "drive_id": "1_tKz8NkeJQ1qgRbunuIZh69PQkMEMf5l"}
+      {"id": "zeiss-talking-points", "name": "ZEISS talking points", "sides": "one", "match": "TALKING POINTS - ZEISS", "drive_id": "1_tKz8NkeJQ1qgRbunuIZh69PQkMEMf5l"},
+      {"id": "form-drop-off", "name": "Drop-off receipt", "note": "Patient signs; cut, give them the bottom", "sides": "one", "match": "FORM - Drop-off receipt", "drive_id": "12bOpo4mghCESVOoks8_5QAKugfUUKj9B"}
     ]},
     {"name": "Scan sheets", "items": [
       {"id": "scan-packages", "name": "Packages", "sides": "one", "match": "SCAN SHEET - Packages", "drive_id": "1gr6UrCEMZ6cKw4iFYhPszXPxDp4QWYbm"},
